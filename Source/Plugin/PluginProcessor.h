@@ -39,6 +39,7 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGainSmoothed;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MM1AudioProcessor)
 };
