@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "../AudioEngine/AudioEngine.h"
 
 class MM1AudioProcessor final : public juce::AudioProcessor
 {
@@ -39,7 +40,7 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outputGainSmoothed;
+    MM1AudioEngine audioEngine;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MM1AudioProcessor)
 };
