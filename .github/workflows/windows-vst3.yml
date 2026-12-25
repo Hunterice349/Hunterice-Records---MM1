@@ -1,0 +1,55 @@
+name: Windows VST3 Build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mm1-windows-vst3-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build MM1 VST3 (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure CMake
+        run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build VST3
+        run: cmake --build build --config Release --target MM1_VST3 --parallel 2
+
+      - name: Verify VST3 bundle
+        shell: pwsh
+        run: |
+          $plugin = "build/MM1_artefacts/Release/VST3"
+          if (!(Test-Path $plugin)) {
+            throw "VST3 bundle was not found at $plugin"
+          }
+          $module = Get-ChildItem $plugin -Recurse -Filter "*.vst3"
+          if (!$module) {
+            throw "No .vst3 module found in the generated bundle"
+          }
+          Write-Host "VST3 bundle verified:"
+          $module | ForEach-Object { Write-Host $_.FullName }
+
+      - name: Upload VST3 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MM1-Windows-x64-VST3
+          path: build/MM1_artefacts/Release/VST3/**
+          if-no-files-found: error
+          retention-days: 14
