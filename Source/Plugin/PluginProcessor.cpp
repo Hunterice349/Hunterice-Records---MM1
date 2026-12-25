@@ -48,23 +48,14 @@ const juce::String MM1AudioProcessor::getName() const
     return JucePlugin_Name;
 }
 
-void MM1AudioProcessor::prepareToPlay(double sampleRate, int)
+void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
-    const auto* modeValue = parameters.getRawParameterValue(modeParameterId);
-    const auto* mixingGain = parameters.getRawParameterValue(mixingGainParameterId);
-    const auto* masteringGain = parameters.getRawParameterValue(masteringGainParameterId);
-
-    const bool isMastering = modeValue != nullptr && modeValue->load() >= 0.5f;
-    const float gainDb = isMastering
-        ? (masteringGain != nullptr ? masteringGain->load() : 0.0f)
-        : (mixingGain != nullptr ? mixingGain->load() : 0.0f);
-
-    outputGainSmoothed.reset(sampleRate, 0.02);
-    outputGainSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(gainDb));
+    audioEngine.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
 }
 
 void MM1AudioProcessor::releaseResources()
 {
+    audioEngine.release();
 }
 
 bool MM1AudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
@@ -96,22 +87,11 @@ void MM1AudioProcessor::processBlock(
     if (modeValue == nullptr || mixingGain == nullptr || masteringGain == nullptr)
         return;
 
-    const bool isMastering = modeValue->load() >= 0.5f;
-    const float gainDb = isMastering
-        ? masteringGain->load()
-        : mixingGain->load();
+    const auto mode = modeValue->load() >= 0.5f
+        ? MM1AudioEngine::Mode::mastering
+        : MM1AudioEngine::Mode::mixing;
 
-    outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(gainDb));
-
-    const int numSamples = buffer.getNumSamples();
-    if (numSamples <= 0)
-        return;
-
-    const float startGain = outputGainSmoothed.getCurrentValue();
-    const float endGain = outputGainSmoothed.skip(numSamples);
-
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        buffer.applyGainRamp(channel, 0, numSamples, startGain, endGain);
+    audioEngine.process(buffer, mode, mixingGain->load(), masteringGain->load());
 }
 
 juce::AudioProcessorEditor* MM1AudioProcessor::createEditor()
