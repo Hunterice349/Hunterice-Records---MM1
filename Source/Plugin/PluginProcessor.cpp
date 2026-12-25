@@ -101,8 +101,7 @@ void MM1AudioProcessor::processBlock(
         ? masteringGain->load()
         : mixingGain->load();
 
-    const float targetGain = juce::Decibels::decibelsToGain(gainDb);
-    outputGainSmoothed.setTargetValue(targetGain);
+    outputGainSmoothed.setTargetValue(juce::Decibels::decibelsToGain(gainDb));
 
     const int numSamples = buffer.getNumSamples();
     if (numSamples <= 0)
@@ -112,7 +111,7 @@ void MM1AudioProcessor::processBlock(
     const float endGain = outputGainSmoothed.skip(numSamples);
 
     for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
-        buffer.applyGain(channel, 0, numSamples, startGain, endGain);
+        buffer.applyGainRamp(channel, 0, numSamples, startGain, endGain);
 }
 
 juce::AudioProcessorEditor* MM1AudioProcessor::createEditor()
