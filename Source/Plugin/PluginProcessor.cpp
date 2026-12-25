@@ -48,9 +48,19 @@ const juce::String MM1AudioProcessor::getName() const
     return JucePlugin_Name;
 }
 
-void MM1AudioProcessor::prepareToPlay(double, int)
+void MM1AudioProcessor::prepareToPlay(double sampleRate, int)
 {
-    // No per-block allocation or blocking work is performed by the foundation engine.
+    const auto* modeValue = parameters.getRawParameterValue(modeParameterId);
+    const auto* mixingGain = parameters.getRawParameterValue(mixingGainParameterId);
+    const auto* masteringGain = parameters.getRawParameterValue(masteringGainParameterId);
+
+    const bool isMastering = modeValue != nullptr && modeValue->load() >= 0.5f;
+    const float gainDb = isMastering
+        ? (masteringGain != nullptr ? masteringGain->load() : 0.0f)
+        : (mixingGain != nullptr ? mixingGain->load() : 0.0f);
+
+    outputGainSmoothed.reset(sampleRate, 0.02);
+    outputGainSmoothed.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(gainDb));
 }
 
 void MM1AudioProcessor::releaseResources()
@@ -91,8 +101,18 @@ void MM1AudioProcessor::processBlock(
         ? masteringGain->load()
         : mixingGain->load();
 
-    const float linearGain = juce::Decibels::decibelsToGain(gainDb);
-    buffer.applyGain(linearGain);
+    const float targetGain = juce::Decibels::decibelsToGain(gainDb);
+    outputGainSmoothed.setTargetValue(targetGain);
+
+    const int numSamples = buffer.getNumSamples();
+    if (numSamples <= 0)
+        return;
+
+    const float startGain = outputGainSmoothed.getCurrentValue();
+    const float endGain = outputGainSmoothed.skip(numSamples);
+
+    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        buffer.applyGain(channel, 0, numSamples, startGain, endGain);
 }
 
 juce::AudioProcessorEditor* MM1AudioProcessor::createEditor()
