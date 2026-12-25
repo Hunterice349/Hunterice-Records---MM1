@@ -8,7 +8,6 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Pin JUCE to a known release. Update only as a deliberate dependency change.
 FetchContent_Declare(
     JUCE
     GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
@@ -37,15 +36,12 @@ juce_generate_juce_header(MM1)
 
 target_sources(MM1
     PRIVATE
+        Source/AudioEngine/AudioEngine.cpp
         Source/Plugin/PluginProcessor.cpp
         Source/Plugin/PluginEditor.cpp
 )
 
-target_include_directories(MM1
-    PRIVATE
-        Source
-)
-
+target_include_directories(MM1 PRIVATE Source)
 target_compile_features(MM1 PRIVATE cxx_std_20)
 
 target_compile_definitions(MM1
