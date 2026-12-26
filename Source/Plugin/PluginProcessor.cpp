@@ -145,6 +145,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createPar
     juce::StringArray shapes { "Sine", "Triangle", "Square" };
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { dynamicsShapeId, 1 }, "Dynamics LFO Shape", shapes, 0));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { dynamicsPhaseOffsetId, 1 }, "Dynamics LFO Phase Offset",
+        juce::NormalisableRange<float> { 0.0f, 360.0f, 0.1f }, 0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("deg")));
     layout.add(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID { dynamicsSyncId, 1 }, "Dynamics Host Tempo Sync", false));
     juce::StringArray divisions {
@@ -177,6 +181,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createPar
         layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + dynamicsDepthId, 1 }, modeName + "Dynamics Volume Depth", juce::NormalisableRange<float> { 0.0f, 100.0f, 0.1f }, 0.0f, juce::AudioParameterFloatAttributes().withLabel("%")));
         layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + dynamicsPanId, 1 }, modeName + "Dynamics Pan Depth", juce::NormalisableRange<float> { 0.0f, 100.0f, 0.1f }, 0.0f, juce::AudioParameterFloatAttributes().withLabel("%")));
         layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { prefix + dynamicsShapeId, 1 }, modeName + "Dynamics LFO Shape", shapes, 0));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + dynamicsPhaseOffsetId, 1 }, modeName + "Dynamics LFO Phase Offset", juce::NormalisableRange<float> { 0.0f, 360.0f, 0.1f }, 0.0f, juce::AudioParameterFloatAttributes().withLabel("deg")));
         layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { prefix + dynamicsSyncId, 1 }, modeName + "Dynamics Host Tempo Sync", false));
         layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { prefix + dynamicsDivisionId, 1 }, modeName + "Dynamics Beat Division", divisions, 4));
     }
@@ -210,8 +215,10 @@ void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     const double safeSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
     dynamicsDepthSmoother.reset(safeSampleRate, 0.02);
     dynamicsPanSmoother.reset(safeSampleRate, 0.02);
+    dynamicsPhaseOffsetSmoother.reset(safeSampleRate, 0.02);
     dynamicsDepthSmoother.setCurrentAndTargetValue(0.0f);
     dynamicsPanSmoother.setCurrentAndTargetValue(0.0f);
+    dynamicsPhaseOffsetSmoother.setCurrentAndTargetValue(0.0f);
     limiterLookaheadSamples = juce::jmax(1, static_cast<int>(std::round(safeSampleRate * 0.001)));
     limiterDelayBuffer.setSize(juce::jlimit(1, 2, getTotalNumOutputChannels()),
                                limiterLookaheadSamples, false, true, true);
@@ -307,6 +314,7 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const auto* dynShape = parameters.getRawParameterValue(chainModuleId(selectedMode, dynamicsShapeId));
     const auto* dynSync = parameters.getRawParameterValue(chainModuleId(selectedMode, dynamicsSyncId));
     const auto* dynDivision = parameters.getRawParameterValue(chainModuleId(selectedMode, dynamicsDivisionId));
+    const auto* dynPhaseOffset = parameters.getRawParameterValue(chainModuleId(selectedMode, dynamicsPhaseOffsetId));
 
     double hostBpm = 0.0;
     double hostPpq = 0.0;
@@ -435,7 +443,9 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         }
         for (int sample = 0; sample < target.getNumSamples(); ++sample)
         {
-            const float sine = static_cast<float>(std::sin(phase));
+            const double phaseOffset = juce::MathConstants<double>::pi
+                * static_cast<double>(dynamicsPhaseOffsetSmoother.getNextValue()) / 180.0;
+            const float sine = static_cast<float>(std::sin(phase + phaseOffset));
             float lfo = sine;
             if (shape == 1)
                 lfo = 2.0f / juce::MathConstants<float>::pi
@@ -470,6 +480,8 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         ? juce::jlimit(0.0f, 1.0f, dynDepth->load() * 0.01f) : 0.0f);
     dynamicsPanSmoother.setTargetValue(dynPan != nullptr
         ? juce::jlimit(0.0f, 1.0f, dynPan->load() * 0.01f) : 0.0f);
+    dynamicsPhaseOffsetSmoother.setTargetValue(dynPhaseOffset != nullptr
+        ? juce::jlimit(0.0f, 360.0f, dynPhaseOffset->load()) : 0.0f);
 
     static constexpr std::array<std::array<int, 4>, 24> permutations {{
         {{0,1,2,3}}, {{1,0,2,3}}, {{0,2,1,3}}, {{2,0,1,3}},
@@ -574,7 +586,7 @@ void MM1AudioProcessor::setStateInformation(const void* data, int sizeInBytes)
         migrateModule(dynamicsEnabledId); migrateModule(dynamicsRateId);
         migrateModule(dynamicsDepthId); migrateModule(dynamicsPanId);
         migrateModule(dynamicsShapeId); migrateModule(dynamicsSyncId);
-        migrateModule(dynamicsDivisionId);
+        migrateModule(dynamicsDivisionId); migrateModule(dynamicsPhaseOffsetId);
 
         migrate(eqEnabledParameterId);
         migrate(eqMixParameterId);
