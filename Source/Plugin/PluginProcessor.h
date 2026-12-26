@@ -1,5 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
+#include <cstdint>
+#include <vector>
 #include "../AudioEngine/AudioEngine.h"
 
 class MM1AudioProcessor final : public juce::AudioProcessor
@@ -74,9 +76,12 @@ private:
     int maximumBlockSize = 512;
     float limiterEnvelopeGain = 1.0f;
     juce::AudioBuffer<float> limiterDelayBuffer;
-    juce::AudioBuffer<float> limiterPeakHistory;
+    std::vector<float> limiterPeakDequeValues;
+    std::vector<std::uint64_t> limiterPeakDequeIndices;
+    int limiterPeakDequeHead = 0;
+    int limiterPeakDequeCount = 0;
+    std::uint64_t limiterSamplesProcessed = 0;
     int limiterLookaheadSamples = 0;
     int limiterDelayWritePosition = 0;
-    int limiterPeakHistoryWritePosition = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MM1AudioProcessor)
 };
