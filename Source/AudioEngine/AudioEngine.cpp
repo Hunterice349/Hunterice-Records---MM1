@@ -141,6 +141,8 @@ void MM1AudioEngine::Chain::prepare(double sampleRate, int maxBlock, int numChan
     compMakeup.reset(sr, 0.02); compMakeup.setCurrentAndTargetValue(0.0f);
     compMix.reset(sr, 0.02); compMix.setCurrentAndTargetValue(1.0f);
     compressorEnvelopeDb = -120.0f;
+    detectorPreviousInput.fill(0.0f);
+    detectorPreviousOutput.fill(0.0f);
 
     for (int band = 0; band < eqBandCount; ++band)
     {
@@ -236,6 +238,8 @@ void MM1AudioEngine::Chain::processCompressor(juce::AudioBuffer<float>& buffer,
         const float knee = compKnee.skip(count);
         const float makeupGain = juce::Decibels::decibelsToGain(compMakeup.skip(count));
         const float blend = compMix.skip(count);
+        const float detectorCutoff = juce::jlimit(20.0f, 500.0f, settings.detectorHighPassHz);
+        const float detectorHpfCoefficient = std::exp(-juce::MathConstants<float>::twoPi * detectorCutoff / sr);
         const float attackCoeff = std::exp(-1.0f / (0.001f * attackMs * sr));
         const float releaseCoeff = std::exp(-1.0f / (0.001f * releaseMs * sr));
 
@@ -243,7 +247,15 @@ void MM1AudioEngine::Chain::processCompressor(juce::AudioBuffer<float>& buffer,
         {
             float detector = 0.0f;
             for (int channel = 0; channel < numChannels; ++channel)
-                detector = juce::jmax(detector, std::abs(buffer.getSample(channel, i)));
+            {
+                const auto ch = static_cast<size_t>(channel);
+                const float input = buffer.getSample(channel, i);
+                const float highPassed = detectorHpfCoefficient
+                    * (detectorPreviousOutput[ch] + input - detectorPreviousInput[ch]);
+                detectorPreviousInput[ch] = input;
+                detectorPreviousOutput[ch] = highPassed;
+                detector = juce::jmax(detector, std::abs(highPassed));
+            }
             const float detectorDb = juce::Decibels::gainToDecibels(detector, -120.0f);
             const float coefficient = detectorDb > compressorEnvelopeDb ? attackCoeff : releaseCoeff;
             compressorEnvelopeDb = coefficient * compressorEnvelopeDb + (1.0f - coefficient) * detectorDb;
@@ -313,6 +325,8 @@ void MM1AudioEngine::Chain::reset() noexcept
     compKnee.setCurrentAndTargetValue(6.0f); compMakeup.setCurrentAndTargetValue(0.0f);
     compMix.setCurrentAndTargetValue(1.0f);
     compressorEnvelopeDb = -120.0f;
+    detectorPreviousInput.fill(0.0f);
+    detectorPreviousOutput.fill(0.0f);
     gainReductionMeterDb.store(0.0f, std::memory_order_relaxed);
     for (auto& band : filters)
         for (auto& filter : band)
