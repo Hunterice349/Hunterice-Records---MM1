@@ -446,6 +446,25 @@ void MM1AudioProcessorEditor::resized()
     {
         return juce::Rectangle<int>(p(x), p(y), juce::jmax(1, p(width)), juce::jmax(1, p(height)));
     };
+
+    // Scale JUCE's embedded numeric text boxes as well as each slider's bounds.
+    // Without this, the fixed 64x18 boxes overlap adjacent controls at small sizes.
+    const int valueBoxWidth = juce::jmax(32, p(64));
+    const int valueBoxHeight = juce::jmax(12, p(18));
+    const auto scaleValueBox = [valueBoxWidth, valueBoxHeight](juce::Slider& slider)
+    {
+        slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, valueBoxWidth, valueBoxHeight);
+    };
+    scaleValueBox(eqMixSlider);
+    scaleValueBox(mixingOutputGain);
+    scaleValueBox(masteringOutputGain);
+    for (auto& band : eqSliders)
+        for (auto& slider : band)
+            scaleValueBox(slider);
+    for (auto& slider : compressorSliders) scaleValueBox(slider);
+    for (auto& slider : limiterSliders) scaleValueBox(slider);
+    for (auto& slider : dynamicsSliders) scaleValueBox(slider);
+
     titleLabel.setBounds(b(36, 28, 1328, 38));
     titleLabel.setFont(juce::Font(juce::FontOptions(18.0f * scale).withStyle("Bold")));
     modeSelector.setBounds(b(36, 78, 180, 30));
