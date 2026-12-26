@@ -4,7 +4,7 @@
 MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     : AudioProcessorEditor(&processor), audioProcessor(processor)
 {
-    titleLabel.setText("HUNTERICE RECORDS  /  MM1  —  MASTERING / MIXING STUDIO", juce::dontSendNotification);
+    titleLabel.setText("HUNTERICE RECORDS  /  MM1", juce::dontSendNotification);
     titleLabel.setJustificationType(juce::Justification::centredLeft);
     titleLabel.setFont(juce::Font(juce::FontOptions(18.0f).withStyle("Bold")));
     titleLabel.setColour(juce::Label::textColourId, juce::Colour(0xffe6dfd0));
@@ -189,8 +189,8 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     settingsOptions.osxLibrarySubFolder = "Application Support";
     uiSettings = std::make_unique<juce::PropertiesFile>(settingsOptions);
     setResizable(true, true);
-    setResizeLimits(960, 540, 1600, 900);
-    const int storedWidth = juce::jlimit(960, 1600, uiSettings->getIntValue("MM1EditorWidth", 1200));
+    setResizeLimits(800, 450, 1600, 900);
+    const int storedWidth = juce::jlimit(800, 1600, uiSettings->getIntValue("MM1EditorWidth", 1100));
     restoringStoredSize = true;
     setSize(storedWidth, juce::roundToInt(storedWidth * 0.5625f));
     restoringStoredSize = false;
@@ -340,9 +340,8 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
     g.setColour(juce::Colour(0xff151b1c)); g.fillRoundedRectangle(18, 12, 1564, 64, 8);
     g.setColour(juce::Colour(0xff397a5a)); g.drawRoundedRectangle(18, 12, 1564, 64, 8, 1.3f);
     g.setColour(juce::Colour(0xffe6dfd0)); g.setFont(juce::Font(23.0f, juce::Font::bold));
-    g.drawText("HUNTERICE RECORDS  /  MM1", 38, 22, 560, 34, juce::Justification::centredLeft);
     g.setColour(juce::Colour(0xff8ca99a)); g.setFont(12.0f);
-    g.drawText("MIXING & MASTERING PROCESSOR", 600, 29, 300, 22, juce::Justification::centredLeft);
+    g.drawText("MIXING  /  MASTERING PROCESSOR", 600, 29, 300, 22, juce::Justification::centredLeft);
     panel(24, 90, 1552, 350, "01  /  PARAMETRIC EQUALIZER");
     panel(24, 456, 660, 420, "02  /  DYNAMICS COMPRESSOR");
     panel(700, 456, 280, 420, "03  /  PEAK LIMITER");
