@@ -52,6 +52,7 @@ public:
     static constexpr const char* compressorKneeId = "comp.knee";
     static constexpr const char* compressorMakeupId = "comp.makeup";
     static constexpr const char* compressorMixId = "comp.mix";
+    static constexpr const char* compressorDetectorHpfId = "comp.detectorHpf";
     static constexpr const char* moduleOrderId = "global.moduleOrder";
     static constexpr const char* limiterEnabledId = "limiter.enabled";
     static constexpr const char* limiterCeilingId = "limiter.ceiling";
