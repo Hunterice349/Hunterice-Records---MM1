@@ -140,6 +140,8 @@ void MM1AudioEngine::Chain::prepare(double sampleRate, int maxBlock, int numChan
     compKnee.reset(sr, 0.02); compKnee.setCurrentAndTargetValue(6.0f);
     compMakeup.reset(sr, 0.02); compMakeup.setCurrentAndTargetValue(0.0f);
     compMix.reset(sr, 0.02); compMix.setCurrentAndTargetValue(1.0f);
+    compDetectorHpf.setCurrentAndTargetValue(20.0f);
+    compDetectorHpf.reset(sr, 0.02); compDetectorHpf.setCurrentAndTargetValue(20.0f);
     compressorEnvelopeDb = -120.0f;
     detectorPreviousInput.fill(0.0f);
     detectorPreviousOutput.fill(0.0f);
@@ -233,6 +235,7 @@ void MM1AudioEngine::Chain::processCompressor(juce::AudioBuffer<float>& buffer,
     compKnee.setTargetValue(juce::jlimit(0.0f, 24.0f, settings.kneeDb));
     compMakeup.setTargetValue(juce::jlimit(-24.0f, 24.0f, settings.makeupDb));
     compMix.setTargetValue(settings.enabled ? juce::jlimit(0.0f, 1.0f, settings.mix * 0.01f) : 0.0f);
+    compDetectorHpf.setTargetValue(juce::jlimit(20.0f, 500.0f, settings.detectorHighPassHz));
 
     for (int channel = 0; channel < numChannels; ++channel)
         compressorDryBuffer.copyFrom(channel, 0, buffer, channel, 0, samples);
@@ -250,7 +253,7 @@ void MM1AudioEngine::Chain::processCompressor(juce::AudioBuffer<float>& buffer,
         const float knee = compKnee.skip(count);
         const float makeupGain = juce::Decibels::decibelsToGain(compMakeup.skip(count));
         const float blend = compMix.skip(count);
-        const float detectorCutoff = juce::jlimit(20.0f, 500.0f, settings.detectorHighPassHz);
+        const float detectorCutoff = compDetectorHpf.skip(count);
         const float detectorHpfCoefficient = std::exp(-juce::MathConstants<float>::twoPi * detectorCutoff / sr);
         const float attackCoeff = std::exp(-1.0f / (0.001f * attackMs * sr));
         const float releaseCoeff = std::exp(-1.0f / (0.001f * releaseMs * sr));
