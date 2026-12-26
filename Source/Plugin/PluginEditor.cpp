@@ -27,26 +27,26 @@ void MM1KnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
 MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     : AudioProcessorEditor(&processor), audioProcessor(processor)
 {
+    // Load the two embedded PNGs by the generated resource table rather than
+    // guessing JUCE's Unicode-to-identifier conversion for their filenames.
+    // CMake lists the chassis first and the knob second in MM1Assets.
     int chassisBytes = 0, knobBytes = 0;
-    const auto* chassisData = MM1Assets::getNamedResource("Корпус_MM1_png", chassisBytes);
-    const auto* knobData = MM1Assets::getNamedResource("Ручка_MM1_png", knobBytes);
+    const char* chassisName = MM1Assets::namedResourceListSize > 0
+        ? MM1Assets::namedResourceList[0] : nullptr;
+    const char* knobName = MM1Assets::namedResourceListSize > 1
+        ? MM1Assets::namedResourceList[1] : nullptr;
+    const auto* chassisData = chassisName != nullptr
+        ? MM1Assets::getNamedResource(chassisName, chassisBytes) : nullptr;
+    const auto* knobData = knobName != nullptr
+        ? MM1Assets::getNamedResource(knobName, knobBytes) : nullptr;
     if (chassisData != nullptr && chassisBytes > 0)
         chassisImage = juce::ImageFileFormat::loadFrom(chassisData, static_cast<size_t>(chassisBytes));
     if (knobData != nullptr && knobBytes > 0)
         knobImage = juce::ImageFileFormat::loadFrom(knobData, static_cast<size_t>(knobBytes));
-    if (knobImage.isValid())
-    {
-        juce::Image::BitmapData pixels(knobImage, juce::Image::BitmapData::readWrite);
-        for (int py = 0; py < pixels.height; ++py)
-            for (int px = 0; px < pixels.width; ++px)
-            {
-                const auto colour = pixels.getPixelColour(px, py);
-                if (colour.getAlpha() > 0 && colour.getRed() > 115 && colour.getBlue() > 100
-                    && colour.getRed() > colour.getGreen() * 1.20f)
-                    pixels.setPixelColour(px, py, juce::Colour(0xffb7ff42).withAlpha(colour.getAlpha()));
-            }
-        knobLookAndFeel.setKnobImage(knobImage);
-    }
+    // Keep the supplied artwork intact: both PNGs are used as actual image layers.
+    knobLookAndFeel.setKnobImage(knobImage);
+    jassert(chassisImage.isValid());
+    jassert(knobImage.isValid());
 
     titleLabel.setText("HUNTERICE RECORDS  /  MM1", juce::dontSendNotification);
     titleLabel.setJustificationType(juce::Justification::centredLeft);
