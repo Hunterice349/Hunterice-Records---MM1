@@ -4,7 +4,7 @@
 MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     : AudioProcessorEditor(&processor), audioProcessor(processor)
 {
-    titleLabel.setText("HUNTERICE RECORDS  /  MM1  —  PRECISION EQ", juce::dontSendNotification);
+    titleLabel.setText("HUNTERICE RECORDS  /  MM1  —  MASTERING / MIXING STUDIO", juce::dontSendNotification);
     titleLabel.setJustificationType(juce::Justification::centredLeft);
     titleLabel.setFont(juce::Font(juce::FontOptions(22.0f).withStyle("Bold")));
     titleLabel.setColour(juce::Label::textColourId, juce::Colour(0xffe6dfd0));
@@ -114,9 +114,30 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
             audioProcessor.parameters, compressorIds[index], compressorSliders[index]);
     }
 
+    limiterEnabledButton.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffe6dfd0));
+    addAndMakeVisible(limiterEnabledButton);
+    limiterEnabledAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, MM1AudioProcessor::limiterEnabledId, limiterEnabledButton);
+    const std::array<juce::String, 3> limiterNames { "CEILING", "RELEASE", "MIX" };
+    const std::array<juce::String, 3> limiterIds {
+        MM1AudioProcessor::limiterCeilingId, MM1AudioProcessor::limiterReleaseId, MM1AudioProcessor::limiterMixId
+    };
+    const std::array<juce::String, 3> limiterSuffixes { " dB", " ms", "%" };
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto index = static_cast<size_t>(i);
+        limiterLabels[index].setText(limiterNames[index], juce::dontSendNotification);
+        limiterLabels[index].setJustificationType(juce::Justification::centred);
+        limiterLabels[index].setColour(juce::Label::textColourId, juce::Colour(0xffb99a65));
+        addAndMakeVisible(limiterLabels[index]);
+        configureRotary(limiterSliders[index], limiterSuffixes[index]);
+        limiterAttachments[index] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+            audioProcessor.parameters, limiterIds[index], limiterSliders[index]);
+    }
+
     setResizable(true, true);
-    setResizeLimits(1050, 900, 1800, 1300);
-    setSize(1400, 1000);
+    setResizeLimits(1050, 1100, 1800, 1500);
+    setSize(1400, 1150);
     startTimerHz(30);
 }
 
@@ -203,7 +224,7 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
     g.setFont(11.0f);
     g.drawText("20 Hz", static_cast<int>(graph.getX() + 8), static_cast<int>(graph.getBottom() - 20), 60, 14, juce::Justification::left);
     g.drawText("20 kHz", static_cast<int>(graph.getRight() - 68), static_cast<int>(graph.getBottom() - 20), 60, 14, juce::Justification::right);
-    g.drawText("BUILD 03  |  SIX-BAND PARAMETRIC EQ + FILTER TYPES", 36, getHeight() - 22, getWidth() - 72, 14, juce::Justification::centredLeft);
+    g.drawText("BUILD 06  |  SIX-BAND EQ + COMPRESSOR + STEREO LIMITER", 36, getHeight() - 22, getWidth() - 72, 14, juce::Justification::centredLeft);
 }
 
 void MM1AudioProcessorEditor::resized()
@@ -237,11 +258,21 @@ void MM1AudioProcessorEditor::resized()
         const auto index = static_cast<size_t>(i);
         const int x = 36 + i * compWidth;
         compressorLabels[index].setBounds(x + 2, 602, compWidth - 4, 22);
-        compressorSliders[index].setBounds(x + 2, 626, compWidth - 4, 155);
+        compressorSliders[index].setBounds(x + 2, 626, compWidth - 4, 145);
     }
 
-    mixingLabel.setBounds(36, 825, 190, 22);
-    mixingOutputGain.setBounds(36, 850, 190, 115);
-    masteringLabel.setBounds(250, 825, 190, 22);
-    masteringOutputGain.setBounds(250, 850, 190, 115);
+    limiterEnabledButton.setBounds(36, 790, 145, 28);
+    const int limiterWidth = 150;
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto index = static_cast<size_t>(i);
+        const int x = 195 + i * (limiterWidth + 12);
+        limiterLabels[index].setBounds(x, 820, limiterWidth, 22);
+        limiterSliders[index].setBounds(x, 844, limiterWidth, 112);
+    }
+
+    mixingLabel.setBounds(36, 970, 190, 22);
+    mixingOutputGain.setBounds(36, 992, 190, 100);
+    masteringLabel.setBounds(250, 970, 190, 22);
+    masteringOutputGain.setBounds(250, 992, 190, 100);
 }

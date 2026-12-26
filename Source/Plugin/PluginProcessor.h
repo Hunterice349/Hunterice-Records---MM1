@@ -45,9 +45,15 @@ public:
     static constexpr const char* compressorMakeupId = "comp.makeup";
     static constexpr const char* compressorMixId = "comp.mix";
     static constexpr const char* moduleOrderId = "global.moduleOrder";
+    static constexpr const char* limiterEnabledId = "limiter.enabled";
+    static constexpr const char* limiterCeilingId = "limiter.ceiling";
+    static constexpr const char* limiterReleaseId = "limiter.release";
+    static constexpr const char* limiterMixId = "limiter.mix";
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     MM1AudioEngine audioEngine;
+    int maximumBlockSize = 512;
+    float limiterEnvelopeGain = 1.0f;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MM1AudioProcessor)
 };

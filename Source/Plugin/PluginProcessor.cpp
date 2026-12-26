@@ -52,7 +52,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createPar
             juce::ParameterID { eqTypeId(band), 1 }, "Filter Type" + suffix, filterTypes, 0));
     }
     layout.add(std::make_unique<juce::AudioParameterBool>(
-        juce::ParameterID { compressorEnabledId, 1 }, "Compressor Enabled", true));
+        juce::ParameterID { compressorEnabledId, 1 }, "Compressor Enabled", false));
     layout.add(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID { compressorThresholdId, 1 }, "Compressor Threshold",
         juce::NormalisableRange<float> { -60.0f, 0.0f, 0.01f }, -18.0f,
@@ -81,6 +81,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createPar
         juce::ParameterID { compressorMixId, 1 }, "Compressor Mix",
         juce::NormalisableRange<float> { 0.0f, 100.0f, 0.1f }, 100.0f,
         juce::AudioParameterFloatAttributes().withLabel("%")));
+    layout.add(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID { limiterEnabledId, 1 }, "Limiter Enabled", false));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { limiterCeilingId, 1 }, "Limiter Ceiling",
+        juce::NormalisableRange<float> { -12.0f, 0.0f, 0.01f }, -1.0f,
+        juce::AudioParameterFloatAttributes().withLabel("dB")));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { limiterReleaseId, 1 }, "Limiter Release",
+        juce::NormalisableRange<float> { 10.0f, 1000.0f, 0.1f, 0.35f }, 100.0f,
+        juce::AudioParameterFloatAttributes().withLabel("ms")));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { limiterMixId, 1 }, "Limiter Mix",
+        juce::NormalisableRange<float> { 0.0f, 100.0f, 0.1f }, 100.0f,
+        juce::AudioParameterFloatAttributes().withLabel("%")));
     juce::StringArray orders { "EQ > COMP", "COMP > EQ" };
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { moduleOrderId, 1 }, "Module Order", orders, 0));
@@ -91,7 +105,9 @@ const juce::String MM1AudioProcessor::getName() const { return JucePlugin_Name; 
 
 void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
-    audioEngine.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
+    maximumBlockSize = juce::jmax(1, samplesPerBlock);
+    limiterEnvelopeGain = 1.0f;
+    audioEngine.prepare(sampleRate, maximumBlockSize, getTotalNumOutputChannels());
 }
 void MM1AudioProcessor::releaseResources() { audioEngine.release(); }
 
@@ -121,6 +137,10 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const auto* compMakeup = parameters.getRawParameterValue(compressorMakeupId);
     const auto* compMix = parameters.getRawParameterValue(compressorMixId);
     const auto* orderValue = parameters.getRawParameterValue(moduleOrderId);
+    const auto* limiterEnabled = parameters.getRawParameterValue(limiterEnabledId);
+    const auto* limiterCeiling = parameters.getRawParameterValue(limiterCeilingId);
+    const auto* limiterRelease = parameters.getRawParameterValue(limiterReleaseId);
+    const auto* limiterMix = parameters.getRawParameterValue(limiterMixId);
     if (modeValue == nullptr || mixingGain == nullptr || masteringGain == nullptr || enabled == nullptr || mix == nullptr
         || compEnabled == nullptr || compThreshold == nullptr || compRatio == nullptr || compAttack == nullptr
         || compRelease == nullptr || compKnee == nullptr || compMakeup == nullptr || compMix == nullptr || orderValue == nullptr)
@@ -149,8 +169,45 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         };
     }
     const auto mode = modeValue->load() >= 0.5f ? MM1AudioEngine::Mode::mastering : MM1AudioEngine::Mode::mixing;
-    audioEngine.process(buffer, mode, mixingGain->load(), masteringGain->load(),
-                        enabled->load() >= 0.5f, mix->load() * 0.01f, eqSettings, compressor, order);
+    const int channelCount = buffer.getNumChannels();
+    for (int offset = 0; offset < buffer.getNumSamples(); offset += maximumBlockSize)
+    {
+        const int count = juce::jmin(maximumBlockSize, buffer.getNumSamples() - offset);
+        std::array<float*, 2> channelPointers {};
+        for (int channel = 0; channel < channelCount; ++channel)
+            channelPointers[static_cast<size_t>(channel)] = buffer.getWritePointer(channel) + offset;
+        juce::AudioBuffer<float> blockView(channelPointers.data(), channelCount, count);
+        audioEngine.process(blockView, mode, mixingGain->load(), masteringGain->load(),
+                            enabled->load() >= 0.5f, mix->load() * 0.01f, eqSettings, compressor, order);
+    }
+
+    if (limiterEnabled->load() >= 0.5f)
+    {
+        const float ceiling = juce::Decibels::decibelsToGain(juce::jlimit(-12.0f, 0.0f, limiterCeiling->load()));
+        const float releaseMs = juce::jlimit(10.0f, 1000.0f, limiterRelease->load());
+        const float releaseCoefficient = std::exp(-1.0f / (0.001f * releaseMs
+            * static_cast<float>(juce::jmax(1.0, getSampleRate()))));
+        const float wetMix = juce::jlimit(0.0f, 1.0f, limiterMix->load() * 0.01f);
+        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+        {
+            float peak = 0.0f;
+            for (int channel = 0; channel < channelCount; ++channel)
+                peak = juce::jmax(peak, std::abs(buffer.getSample(channel, sample)));
+            const float targetGain = peak > ceiling && peak > 0.0f ? ceiling / peak : 1.0f;
+            if (targetGain < limiterEnvelopeGain)
+                limiterEnvelopeGain = targetGain;
+            else
+                limiterEnvelopeGain = releaseCoefficient * limiterEnvelopeGain
+                    + (1.0f - releaseCoefficient) * targetGain;
+            for (int channel = 0; channel < channelCount; ++channel)
+            {
+                const float dry = buffer.getSample(channel, sample);
+                buffer.setSample(channel, sample, dry + (dry * limiterEnvelopeGain - dry) * wetMix);
+            }
+        }
+    }
+    else
+        limiterEnvelopeGain = 1.0f;
 }
 
 juce::AudioProcessorEditor* MM1AudioProcessor::createEditor() { return new MM1AudioProcessorEditor(*this); }

@@ -28,7 +28,7 @@ public:
         float kneeDb = 6.0f;
         float makeupDb = 0.0f;
         float mix = 100.0f;
-        bool enabled = true;
+        bool enabled = false;
     };
 
     static float getBandMagnitudeDb(double sampleRate, float frequency, const EQBand& band) noexcept;

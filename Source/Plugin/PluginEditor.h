@@ -26,6 +26,9 @@ private:
     std::array<juce::Label, 7> compressorLabels;
     juce::ToggleButton compressorEnabledButton { "COMP ON" };
     juce::ComboBox moduleOrderSelector;
+    juce::ToggleButton limiterEnabledButton { "LIMITER ON" };
+    std::array<juce::Slider, 3> limiterSliders;
+    std::array<juce::Label, 3> limiterLabels;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> mixingGainAttachment, masteringGainAttachment, eqMixAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> eqEnabledAttachment;
@@ -33,6 +36,8 @@ private:
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 7> compressorAttachments;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> compressorEnabledAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> moduleOrderAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> limiterEnabledAttachment;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 3> limiterAttachments;
     std::array<std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 3>, MM1AudioEngine::eqBandCount> eqAttachments;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MM1AudioProcessorEditor)
 };
