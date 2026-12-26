@@ -146,7 +146,8 @@ void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     limiterDelayBuffer.clear();
     limiterGainDelayBuffer.setSize(1, limiterLookaheadSamples, false, true, true);
     limiterGainDelayBuffer.clear();
-    limiterGainDelayBuffer.applyGain(1.0f);
+    for (int i = 0; i < limiterGainDelayBuffer.getNumSamples(); ++i)
+        limiterGainDelayBuffer.setSample(0, i, 1.0f);
     limiterDelayWritePosition = 0;
     setLatencySamples(limiterLookaheadSamples);
     audioEngine.prepare(safeSampleRate, maximumBlockSize, getTotalNumOutputChannels());
