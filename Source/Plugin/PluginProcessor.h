@@ -1,5 +1,4 @@
 #pragma once
-
 #include <JuceHeader.h>
 #include "../AudioEngine/AudioEngine.h"
 
@@ -8,39 +7,37 @@ class MM1AudioProcessor final : public juce::AudioProcessor
 public:
     MM1AudioProcessor();
     ~MM1AudioProcessor() override = default;
-
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
-
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-
     const juce::String getName() const override;
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
-
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
     const juce::String getProgramName(int) override { return {}; }
     void changeProgramName(int, const juce::String&) override {}
-
     void getStateInformation(juce::MemoryBlock& destinationData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState parameters;
-
     static constexpr const char* modeParameterId = "global.mode";
     static constexpr const char* mixingGainParameterId = "mix.output.gain";
     static constexpr const char* masteringGainParameterId = "master.output.gain";
+    static constexpr const char* eqEnabledParameterId = "eq.enabled";
+    static constexpr const char* eqMixParameterId = "eq.mix";
+    static juce::String eqFrequencyId(int band) { return "eq.band." + juce::String(band + 1) + ".freq"; }
+    static juce::String eqGainId(int band) { return "eq.band." + juce::String(band + 1) + ".gain"; }
+    static juce::String eqQId(int band) { return "eq.band." + juce::String(band + 1) + ".q"; }
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     MM1AudioEngine audioEngine;
-
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MM1AudioProcessor)
 };

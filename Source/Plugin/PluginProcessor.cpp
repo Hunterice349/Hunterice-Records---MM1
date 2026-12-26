@@ -1,10 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-namespace
-{
-constexpr auto stateTreeType = "MM1_STATE";
-}
+namespace { constexpr auto stateTreeType = "MM1_STATE"; }
 
 MM1AudioProcessor::MM1AudioProcessor()
     : AudioProcessor(BusesProperties()
@@ -14,112 +11,103 @@ MM1AudioProcessor::MM1AudioProcessor()
 {
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout
-MM1AudioProcessor::createParameterLayout()
+juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createParameterLayout()
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
-
     juce::StringArray modes { "Mixing", "Mastering" };
     layout.add(std::make_unique<juce::AudioParameterChoice>(
-        juce::ParameterID { modeParameterId, 1 },
-        "Processing Mode",
-        modes,
-        0));
-
+        juce::ParameterID { modeParameterId, 1 }, "Processing Mode", modes, 0));
     layout.add(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { mixingGainParameterId, 1 },
-        "Mixing Output Gain",
-        juce::NormalisableRange<float> { -24.0f, 12.0f, 0.01f },
-        0.0f,
+        juce::ParameterID { mixingGainParameterId, 1 }, "Mixing Output Gain",
+        juce::NormalisableRange<float> { -24.0f, 12.0f, 0.01f }, 0.0f,
         juce::AudioParameterFloatAttributes().withLabel("dB")));
-
     layout.add(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { masteringGainParameterId, 1 },
-        "Mastering Output Gain",
-        juce::NormalisableRange<float> { -24.0f, 12.0f, 0.01f },
-        0.0f,
+        juce::ParameterID { masteringGainParameterId, 1 }, "Mastering Output Gain",
+        juce::NormalisableRange<float> { -24.0f, 12.0f, 0.01f }, 0.0f,
         juce::AudioParameterFloatAttributes().withLabel("dB")));
+    layout.add(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID { eqEnabledParameterId, 1 }, "EQ Enabled", true));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { eqMixParameterId, 1 }, "EQ Mix",
+        juce::NormalisableRange<float> { 0.0f, 100.0f, 0.1f }, 100.0f,
+        juce::AudioParameterFloatAttributes().withLabel("%")));
 
+    constexpr std::array<float, MM1AudioEngine::eqBandCount> defaults { 80.0f, 200.0f, 500.0f, 1500.0f, 5000.0f, 12000.0f };
+    for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
+    {
+        const auto suffix = " Band " + juce::String(band + 1);
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID { eqFrequencyId(band), 1 }, "Frequency" + suffix,
+            juce::NormalisableRange<float> { 20.0f, 20000.0f, 0.01f, 0.25f },
+            defaults[static_cast<size_t>(band)], juce::AudioParameterFloatAttributes().withLabel("Hz")));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID { eqGainId(band), 1 }, "Gain" + suffix,
+            juce::NormalisableRange<float> { -24.0f, 24.0f, 0.01f }, 0.0f,
+            juce::AudioParameterFloatAttributes().withLabel("dB")));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID { eqQId(band), 1 }, "Q" + suffix,
+            juce::NormalisableRange<float> { 0.1f, 18.0f, 0.001f, 0.35f }, 1.0f));
+    }
     return layout;
 }
 
-const juce::String MM1AudioProcessor::getName() const
-{
-    return JucePlugin_Name;
-}
+const juce::String MM1AudioProcessor::getName() const { return JucePlugin_Name; }
 
 void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     audioEngine.prepare(sampleRate, samplesPerBlock, getTotalNumOutputChannels());
 }
-
-void MM1AudioProcessor::releaseResources()
-{
-    audioEngine.release();
-}
+void MM1AudioProcessor::releaseResources() { audioEngine.release(); }
 
 bool MM1AudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
     const auto& input = layouts.getMainInputChannelSet();
     const auto& output = layouts.getMainOutputChannelSet();
-
-    if (input.isDisabled() || output.isDisabled())
-        return false;
-
-    if (input != output)
-        return false;
-
-    return input == juce::AudioChannelSet::mono()
-        || input == juce::AudioChannelSet::stereo();
+    if (input.isDisabled() || output.isDisabled() || input != output) return false;
+    return input == juce::AudioChannelSet::mono() || input == juce::AudioChannelSet::stereo();
 }
 
-void MM1AudioProcessor::processBlock(
-    juce::AudioBuffer<float>& buffer,
-    juce::MidiBuffer& midiMessages)
+void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ignoreUnused(midiMessages);
     juce::ScopedNoDenormals noDenormals;
-
     const auto* modeValue = parameters.getRawParameterValue(modeParameterId);
     const auto* mixingGain = parameters.getRawParameterValue(mixingGainParameterId);
     const auto* masteringGain = parameters.getRawParameterValue(masteringGainParameterId);
-
-    if (modeValue == nullptr || mixingGain == nullptr || masteringGain == nullptr)
+    const auto* enabled = parameters.getRawParameterValue(eqEnabledParameterId);
+    const auto* mix = parameters.getRawParameterValue(eqMixParameterId);
+    if (modeValue == nullptr || mixingGain == nullptr || masteringGain == nullptr || enabled == nullptr || mix == nullptr)
         return;
 
-    const auto mode = modeValue->load() >= 0.5f
-        ? MM1AudioEngine::Mode::mastering
-        : MM1AudioEngine::Mode::mixing;
-
-    audioEngine.process(buffer, mode, mixingGain->load(), masteringGain->load());
+    MM1AudioEngine::EQSettings eqSettings {};
+    for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
+    {
+        const auto* frequency = parameters.getRawParameterValue(eqFrequencyId(band));
+        const auto* gain = parameters.getRawParameterValue(eqGainId(band));
+        const auto* q = parameters.getRawParameterValue(eqQId(band));
+        if (frequency == nullptr || gain == nullptr || q == nullptr) return;
+        eqSettings[static_cast<size_t>(band)] = { frequency->load(), gain->load(), q->load() };
+    }
+    const auto mode = modeValue->load() >= 0.5f ? MM1AudioEngine::Mode::mastering : MM1AudioEngine::Mode::mixing;
+    audioEngine.process(buffer, mode, mixingGain->load(), masteringGain->load(),
+                        enabled->load() >= 0.5f, mix->load() * 0.01f, eqSettings);
 }
 
-juce::AudioProcessorEditor* MM1AudioProcessor::createEditor()
-{
-    return new MM1AudioProcessorEditor(*this);
-}
+juce::AudioProcessorEditor* MM1AudioProcessor::createEditor() { return new MM1AudioProcessorEditor(*this); }
 
 void MM1AudioProcessor::getStateInformation(juce::MemoryBlock& destinationData)
 {
     const auto state = parameters.copyState();
-    if (auto xml = state.createXml())
-        copyXmlToBinary(*xml, destinationData);
+    if (auto xml = state.createXml()) copyXmlToBinary(*xml, destinationData);
 }
-
 void MM1AudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary(data, sizeInBytes))
-    {
         if (xml->hasTagName(parameters.state.getType()))
         {
             const auto restoredState = juce::ValueTree::fromXml(*xml);
-            if (restoredState.isValid())
-                parameters.replaceState(restoredState);
+            if (restoredState.isValid()) parameters.replaceState(restoredState);
         }
-    }
 }
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
-{
-    return new MM1AudioProcessor();
-}
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new MM1AudioProcessor(); }
