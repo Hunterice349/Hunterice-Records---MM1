@@ -416,10 +416,12 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             if (target.getNumChannels() >= 2 && panDepth > 0.0f)
             {
                 const float pan = lfo * panDepth;
-                const float leftGain = std::sqrt(0.5f * (1.0f - pan));
-                const float rightGain = std::sqrt(0.5f * (1.0f + pan));
-                target.setSample(0, sample, target.getSample(0, sample) * volumeGain * leftGain * 1.41421356f);
-                target.setSample(1, sample, target.getSample(1, sample) * volumeGain * rightGain * 1.41421356f);
+                // Treat the incoming stereo signal as a stereo balance control:
+                // attenuate the opposite side without boosting either channel.
+                const float leftGain = std::sqrt(1.0f - juce::jmax(0.0f, pan));
+                const float rightGain = std::sqrt(1.0f + juce::jmin(0.0f, pan));
+                target.setSample(0, sample, target.getSample(0, sample) * volumeGain * leftGain);
+                target.setSample(1, sample, target.getSample(1, sample) * volumeGain * rightGain);
             }
             else
                 for (int channel = 0; channel < target.getNumChannels(); ++channel)
