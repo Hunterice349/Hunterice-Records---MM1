@@ -224,6 +224,7 @@ void MM1AudioEngine::Chain::processCompressor(juce::AudioBuffer<float>& buffer,
         compressorDryBuffer.copyFrom(channel, 0, buffer, channel, 0, samples);
 
     constexpr int updateInterval = 16;
+    float blockMaximumReductionDb = 0.0f;
     const float sr = static_cast<float>(juce::jmax(1.0, sampleRate));
     for (int start = 0; start < samples; start += updateInterval)
     {
@@ -259,6 +260,8 @@ void MM1AudioEngine::Chain::processCompressor(juce::AudioBuffer<float>& buffer,
                 compressedDb = threshold + overDb / ratio;
 
             const float reductionGain = juce::Decibels::decibelsToGain(compressedDb - compressorEnvelopeDb);
+            blockMaximumReductionDb = juce::jmax(blockMaximumReductionDb,
+                juce::jmax(0.0f, compressorEnvelopeDb - compressedDb));
             const float wetGain = reductionGain * makeupGain;
             for (int channel = 0; channel < numChannels; ++channel)
             {
@@ -268,6 +271,7 @@ void MM1AudioEngine::Chain::processCompressor(juce::AudioBuffer<float>& buffer,
             }
         }
     }
+    gainReductionMeterDb.store(settings.enabled ? blockMaximumReductionDb : 0.0f, std::memory_order_relaxed);
 }
 
 void MM1AudioEngine::Chain::process(juce::AudioBuffer<float>& buffer, float outputDb, bool enabled,
@@ -367,6 +371,12 @@ void MM1AudioEngine::processCompressor(juce::AudioBuffer<float>& buffer, Mode mo
     if (!isPrepared || buffer.getNumChannels() > preparedChannels) return;
     auto& chain = mode == Mode::mastering ? masteringChain : mixingChain;
     chain.processCompressor(buffer, compressor, currentSampleRate);
+}
+
+float MM1AudioEngine::getCompressorGainReductionDb(Mode mode) const noexcept
+{
+    const auto& chain = mode == Mode::mastering ? masteringChain : mixingChain;
+    return chain.gainReductionMeterDb.load(std::memory_order_relaxed);
 }
 
 void MM1AudioEngine::applyOutputGain(juce::AudioBuffer<float>& buffer, Mode mode,
