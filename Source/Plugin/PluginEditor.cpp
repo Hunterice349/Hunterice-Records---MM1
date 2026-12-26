@@ -325,192 +325,77 @@ void MM1AudioProcessorEditor::configureRotary(juce::Slider& slider, const juce::
 
 void MM1AudioProcessorEditor::paint(juce::Graphics& g)
 {
-    g.fillAll(juce::Colour(0xff111416));
-
-    // Draw the complete background and EQ display in the same 1400x1400
-    // design space used by resized(), so every visual element scales with
-    // the controls and cannot overlap them at compact window sizes.
-    const float scale = static_cast<float>(getWidth()) / 1400.0f;
-    g.addTransform(juce::AffineTransform::scale(scale));
-
-    const auto panel = juce::Rectangle<float>(18.0f, 18.0f, 1364.0f, 1364.0f);
-    g.setColour(juce::Colour(0xff252a2d));
-    g.fillRoundedRectangle(panel, 10.0f);
-    g.setColour(juce::Colour(0xff26764f));
-    g.drawRoundedRectangle(panel, 10.0f, 1.5f);
-
-    g.setColour(juce::Colour(0xff48d597));
-    g.drawLine(36.0f, 78.0f, 1364.0f, 78.0f, 1.0f);
-
-    const juce::Rectangle<float> graph(42.0f, 125.0f, 1316.0f, 205.0f);
-    g.setColour(juce::Colour(0xff171c1f));
-    g.fillRoundedRectangle(graph, 7.0f);
-    g.setColour(juce::Colour(0xff394145));
-    g.drawRoundedRectangle(graph, 7.0f, 1.0f);
-
-    for (int db = -18; db <= 18; db += 6)
+    g.fillAll(juce::Colour(0xff0c1011));
+    const float sx = static_cast<float>(getWidth()) / 1600.0f;
+    const float sy = static_cast<float>(getHeight()) / 900.0f;
+    g.addTransform(juce::AffineTransform::scale(sx, sy));
+    auto panel = [&g](float x, float y, float w, float h, const juce::String& name)
     {
-        const float y = graph.getCentreY() - (static_cast<float>(db) / 36.0f) * graph.getHeight();
-        g.setColour(db == 0 ? juce::Colour(0xff697477) : juce::Colour(0xff30383b));
-        g.drawHorizontalLine(static_cast<int>(y), graph.getX() + 8.0f, graph.getRight() - 8.0f);
-    }
-    for (int decade = 0; decade <= 3; ++decade)
-    {
-        const float x = graph.getX() + 8.0f + (graph.getWidth() - 16.0f) * static_cast<float>(decade) / 3.0f;
-        g.setColour(juce::Colour(0xff30383b));
-        g.drawVerticalLine(static_cast<int>(x), graph.getY() + 8.0f, graph.getBottom() - 8.0f);
-    }
-
-    const auto* modeValue = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::modeParameterId);
-    const int selectedMode = modeValue != nullptr && modeValue->load() >= 0.5f ? 1 : 0;
-    const auto* enabled = audioProcessor.parameters.getRawParameterValue(
-        MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqEnabledParameterId));
-    const auto* mix = audioProcessor.parameters.getRawParameterValue(
-        MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqMixParameterId));
-    const bool active = enabled != nullptr && enabled->load() >= 0.5f;
-    const float wet = mix != nullptr ? mix->load() * 0.01f : 1.0f;
-
-    juce::Path response;
-    const auto sampleRate = juce::jmax(22050.0, audioProcessor.getSampleRate());
-    const int plotWidth = 1300;
-    for (int x = 0; x < plotWidth; ++x)
-    {
-        const float proportion = static_cast<float>(x) / juce::jmax(1, plotWidth - 1);
-        const float frequency = 20.0f * std::pow(1000.0f, proportion);
-        float responseDb = 0.0f;
-        for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
-        {
-            const auto* f = audioProcessor.parameters.getRawParameterValue(
-                MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqFrequencyId(band)));
-            const auto* gain = audioProcessor.parameters.getRawParameterValue(
-                MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqGainId(band)));
-            const auto* q = audioProcessor.parameters.getRawParameterValue(
-                MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqQId(band)));
-            const auto* type = audioProcessor.parameters.getRawParameterValue(
-                MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqTypeId(band)));
-            if (f != nullptr && gain != nullptr && q != nullptr && type != nullptr)
-            {
-                const int typeIndex = juce::jlimit(0, 5, static_cast<int>(std::round(type->load())));
-                const MM1AudioEngine::EQBand bandSettings {
-                    f->load(), gain->load(), q->load(),
-                    static_cast<MM1AudioEngine::EQFilterType>(typeIndex)
-                };
-                responseDb += MM1AudioEngine::getBandMagnitudeDb(sampleRate, frequency, bandSettings);
-            }
-        }
-        responseDb = active ? responseDb * wet : 0.0f;
-        const float y = graph.getCentreY()
-            - (juce::jlimit(-18.0f, 18.0f, responseDb) / 36.0f) * graph.getHeight();
-        const float px = graph.getX() + 8.0f + static_cast<float>(x);
-        if (x == 0)
-            response.startNewSubPath(px, y);
-        else
-            response.lineTo(px, y);
-    }
-    g.setColour(active ? juce::Colour(0xff5fe0a2) : juce::Colour(0xff697477));
-    g.strokePath(response, juce::PathStrokeType(2.2f));
-
-    g.setColour(juce::Colour(0xff8e9699));
-    g.setFont(11.0f);
-    g.drawText("20 Hz", 50, 310, 60, 14, juce::Justification::left);
-    g.drawText("20 kHz", 1290, 310, 60, 14, juce::Justification::right);
-    g.drawText("MM1  |  EQ + COMPRESSOR + LIMITER + DYNAMICS",
-               36, 1378, 1328, 14, juce::Justification::centredLeft);
+        g.setColour(juce::Colour(0xff1a2221)); g.fillRoundedRectangle(x, y, w, h, 7.0f);
+        g.setColour(juce::Colour(0xff397a5a)); g.drawRoundedRectangle(x, y, w, h, 7.0f, 1.5f);
+        g.setColour(juce::Colour(0xff63dca1)); g.setFont(juce::Font(17.0f, juce::Font::bold));
+        g.drawText(name, (int)x + 14, (int)y + 7, (int)w - 28, 28, juce::Justification::centredLeft);
+        g.setColour(juce::Colour(0xff365047)); g.drawHorizontalLine((int)y + 39, x + 12, x + w - 12);
+    };
+    g.setColour(juce::Colour(0xff151b1c)); g.fillRoundedRectangle(18, 12, 1564, 64, 8);
+    g.setColour(juce::Colour(0xff397a5a)); g.drawRoundedRectangle(18, 12, 1564, 64, 8, 1.3f);
+    g.setColour(juce::Colour(0xffe6dfd0)); g.setFont(juce::Font(23.0f, juce::Font::bold));
+    g.drawText("HUNTERICE RECORDS  /  MM1", 38, 22, 560, 34, juce::Justification::centredLeft);
+    g.setColour(juce::Colour(0xff8ca99a)); g.setFont(12.0f);
+    g.drawText("MIXING & MASTERING PROCESSOR", 600, 29, 300, 22, juce::Justification::centredLeft);
+    panel(24, 90, 1552, 350, "01  /  PARAMETRIC EQUALIZER");
+    panel(24, 456, 660, 420, "02  /  DYNAMICS COMPRESSOR");
+    panel(700, 456, 280, 420, "03  /  PEAK LIMITER");
+    panel(996, 456, 354, 420, "04  /  CREATIVE DYNAMICS");
+    panel(1366, 456, 210, 420, "05  /  OUTPUT");
+    const juce::Rectangle<float> graph(46, 145, 1508, 126);
+    g.setColour(juce::Colour(0xff0d1414)); g.fillRoundedRectangle(graph, 5);
+    g.setColour(juce::Colour(0xff35443e)); g.drawRoundedRectangle(graph, 5, 1);
+    for (int db=-18; db<=18; db+=6) { const float y=graph.getCentreY()-(float(db)/36.0f)*graph.getHeight(); g.setColour(db==0?juce::Colour(0xff71877c):juce::Colour(0xff283630)); g.drawHorizontalLine((int)y, graph.getX()+6, graph.getRight()-6); }
+    for (int i=0;i<=4;++i) { const float x=graph.getX()+6+(graph.getWidth()-12)*float(i)/4.0f; g.setColour(juce::Colour(0xff283630)); g.drawVerticalLine((int)x,graph.getY()+5,graph.getBottom()-5); }
+    const auto* mode=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::modeParameterId);
+    const int m=mode!=nullptr&&mode->load()>=0.5f?1:0;
+    const auto* enabled=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqEnabledParameterId));
+    const auto* mix=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqMixParameterId));
+    const bool active=enabled!=nullptr&&enabled->load()>=0.5f; const float wet=mix!=nullptr?mix->load()*0.01f:1.0f;
+    juce::Path curve; constexpr int points=1490; const double sr=juce::jmax(22050.0,audioProcessor.getSampleRate());
+    for(int x=0;x<points;++x) { const float f=20.0f*std::pow(1000.0f,float(x)/float(points-1)); float db=0.0f;
+        for(int band=0;band<MM1AudioEngine::eqBandCount;++band) { const auto* fq=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqFrequencyId(band))); const auto* gn=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqGainId(band))); const auto* q=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqQId(band))); const auto* ty=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqTypeId(band)));
+            if(fq&&gn&&q&&ty) { MM1AudioEngine::EQBand b{fq->load(),gn->load(),q->load(),static_cast<MM1AudioEngine::EQFilterType>(juce::jlimit(0,5,(int)std::round(ty->load())))}; db+=MM1AudioEngine::getBandMagnitudeDb(sr,f,b); } }
+        db=active?db*wet:0.0f; const float y=graph.getCentreY()-(juce::jlimit(-18.0f,18.0f,db)/36.0f)*graph.getHeight(); const float px=graph.getX()+9.0f+float(x); if(x==0)curve.startNewSubPath(px,y);else curve.lineTo(px,y); }
+    g.setColour(active?juce::Colour(0xff5fe0a2):juce::Colour(0xff697477)); g.strokePath(curve,juce::PathStrokeType(2.4f));
+    g.setColour(juce::Colour(0xffa9b5ad)); g.setFont(10.0f); g.drawText("20 Hz",48,274,55,14,juce::Justification::left); g.drawText("20 kHz",1490,274,60,14,juce::Justification::right);
+    // Vintage analogue gain-reduction meter with a cream dial and moving needle.
+    const juce::Rectangle<float> vu(48,535,188,170); g.setColour(juce::Colour(0xffd9c99e)); g.fillRoundedRectangle(vu,5); g.setColour(juce::Colour(0xff171816)); g.drawRoundedRectangle(vu,5,2);
+    g.setColour(juce::Colour(0xff25231d)); g.setFont(juce::Font(12.0f,juce::Font::bold)); g.drawText("HUNTERICE  /  VU",56,542,172,18,juce::Justification::centred);
+    const juce::Point<float> pivot(vu.getCentreX(),vu.getBottom()-23); const float radius=111.0f;
+    for(int t=0;t<=10;++t) { const float angle=juce::MathConstants<float>::pi*(1.18f+0.064f*float(t)); const auto in=pivot+juce::Point<float>(std::cos(angle),std::sin(angle))*(radius-13); const auto out=pivot+juce::Point<float>(std::cos(angle),std::sin(angle))*radius; g.setColour(juce::Colour(0xff25231d)); g.drawLine(in.x,in.y,out.x,out.y,t%5==0?2.0f:1.0f); if(t%2==0){const auto p=pivot+juce::Point<float>(std::cos(angle),std::sin(angle))*(radius-28);g.setFont(9.0f);g.drawText(juce::String(t*2),p.x-9,p.y-7,18,14,juce::Justification::centred);} }
+    const float gr=juce::jlimit(0.0f,20.0f,audioProcessor.getCompressorGainReductionDb()); const float a=juce::MathConstants<float>::pi*(1.18f+0.064f*(gr/2.0f)); const auto tip=pivot+juce::Point<float>(std::cos(a),std::sin(a))*(radius-18);
+    g.setColour(juce::Colour(0xffa52f24)); g.drawLine(pivot.x,pivot.y,tip.x,tip.y,2.2f); g.setColour(juce::Colour(0xff28251f)); g.fillEllipse(pivot.x-5,pivot.y-5,10,10);
+    g.setColour(juce::Colour(0xff25231d)); g.setFont(juce::Font(10.0f,juce::Font::bold)); g.drawText("GAIN REDUCTION  /  dB",48,711,188,16,juce::Justification::centred);
+    g.setColour(juce::Colour(0xffa9b5ad)); g.setFont(11.0f); g.drawText("ANALOGUE METER",48,838,188,18,juce::Justification::centred);
 }
 
 void MM1AudioProcessorEditor::resized()
 {
-    int w = getWidth();
-    int h = getHeight();
-    if (!correctingAspectRatio && std::abs(w * 9 - h * 16) > 16)
-    {
-        const int dw = std::abs(w - lastWidth);
-        const int dh = std::abs(h - lastHeight);
-        const int targetWidth = juce::jlimit(960, 1600, dw >= dh ? w : juce::roundToInt(h * (16.0f / 9.0f)));
-        correctingAspectRatio = true;
-        setSize(targetWidth, juce::roundToInt(targetWidth * 0.5625f));
-        correctingAspectRatio = false;
-        return;
-    }
-    w = getWidth();
-    lastWidth = w;
-    lastHeight = getHeight();
-    if (!restoringStoredSize)
-    {
-        pendingSizeSave = true;
-        lastResizeTime = juce::Time::getMillisecondCounter();
-    }
-    const float scale = static_cast<float>(w) / 1400.0f;
-    const auto p = [scale](int v) { return juce::roundToInt(static_cast<float>(v) * scale); };
-    const auto b = [&p](int x, int y, int width, int height)
-    {
-        return juce::Rectangle<int>(p(x), p(y), juce::jmax(1, p(width)), juce::jmax(1, p(height)));
-    };
-
-    // Scale JUCE's embedded numeric text boxes as well as each slider's bounds.
-    // Without this, the fixed 64x18 boxes overlap adjacent controls at small sizes.
-    const int valueBoxWidth = juce::jmax(32, p(64));
-    const int valueBoxHeight = juce::jmax(12, p(18));
-    const auto scaleValueBox = [valueBoxWidth, valueBoxHeight](juce::Slider& slider)
-    {
-        slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, valueBoxWidth, valueBoxHeight);
-    };
-    scaleValueBox(eqMixSlider);
-    scaleValueBox(mixingOutputGain);
-    scaleValueBox(masteringOutputGain);
-    for (auto& band : eqSliders)
-        for (auto& slider : band)
-            scaleValueBox(slider);
-    for (auto& slider : compressorSliders) scaleValueBox(slider);
-    for (auto& slider : limiterSliders) scaleValueBox(slider);
-    for (auto& slider : dynamicsSliders) scaleValueBox(slider);
-
-    titleLabel.setBounds(b(36, 28, 1328, 38));
-    titleLabel.setFont(juce::Font(juce::FontOptions(18.0f * scale).withStyle("Bold")));
-    modeSelector.setBounds(b(36, 78, 180, 30));
-    eqEnabledButton.setBounds(b(228, 78, 110, 30));
-    eqMixLabel.setBounds(b(350, 78, 72, 30));
-    eqMixSlider.setBounds(b(425, 70, 125, 48));
-    const int cardWidth = (1400 - 72) / MM1AudioEngine::eqBandCount;
-    for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
-    {
-        const auto i = static_cast<size_t>(band);
-        const int x = 36 + band * cardWidth;
-        bandLabels[i].setBounds(b(x + 3, 345, cardWidth - 6, 22));
-        filterSelectors[i].setBounds(b(x + 3, 370, cardWidth - 6, 27));
-        const int cw = (cardWidth - 12) / 3;
-        for (int control = 0; control < 3; ++control)
-            eqSliders[i][static_cast<size_t>(control)].setBounds(b(x + 3 + control * cw, 402, cw, 142));
-    }
-    compressorEnabledButton.setBounds(b(36, 565, 125, 28));
-    moduleOrderSelector.setBounds(b(175, 565, 300, 28));
-    const int compWidth = (1400 - 72) / 7;
-    for (int i = 0; i < 7; ++i)
-    {
-        const auto index = static_cast<size_t>(i);
-        const int x = 36 + i * compWidth;
-        compressorLabels[index].setBounds(b(x + 2, 602, compWidth - 4, 22));
-        compressorSliders[index].setBounds(b(x + 2, 626, compWidth - 4, 145));
-    }
-    limiterEnabledButton.setBounds(b(36, 790, 145, 28));
-    for (int i = 0; i < 3; ++i)
-    {
-        const int x = 195 + i * 162;
-        limiterLabels[static_cast<size_t>(i)].setBounds(b(x, 820, 150, 22));
-        limiterSliders[static_cast<size_t>(i)].setBounds(b(x, 844, 150, 112));
-    }
-    dynamicsEnabledButton.setBounds(b(36, 970, 150, 28));
-    dynamicsShapeSelector.setBounds(b(200, 970, 150, 28));
-    dynamicsSyncButton.setBounds(b(365, 970, 130, 28));
-    dynamicsDivisionSelector.setBounds(b(505, 970, 165, 28));
-    for (int i = 0; i < 3; ++i)
-    {
-        const int x = 365 + i * 182;
-        dynamicsLabels[static_cast<size_t>(i)].setBounds(b(x, 1004, 170, 22));
-        dynamicsSliders[static_cast<size_t>(i)].setBounds(b(x, 1028, 170, 112));
-    }
-    mixingLabel.setBounds(b(36, 1160, 190, 22));
-    mixingOutputGain.setBounds(b(36, 1182, 190, 100));
-    masteringLabel.setBounds(b(250, 1160, 190, 22));
-    masteringOutputGain.setBounds(b(250, 1182, 190, 100));
+    int w=getWidth(), h=getHeight();
+    if(!correctingAspectRatio && std::abs(w*9-h*16)>16) { const int dw=std::abs(w-lastWidth), dh=std::abs(h-lastHeight); const int tw=juce::jlimit(960,1600,dw>=dh?w:juce::roundToInt(h*(16.0f/9.0f))); correctingAspectRatio=true; setSize(tw,juce::roundToInt(tw*0.5625f)); correctingAspectRatio=false; return; }
+    w=getWidth(); h=getHeight(); lastWidth=w; lastHeight=h;
+    if(!restoringStoredSize){pendingSizeSave=true;lastResizeTime=juce::Time::getMillisecondCounter();}
+    const float sx=float(w)/1600.0f, sy=float(h)/900.0f;
+    const auto px=[sx](int v){return juce::roundToInt(float(v)*sx);}; const auto py=[sy](int v){return juce::roundToInt(float(v)*sy);};
+    const auto b=[&px,&py](int x,int y,int ww,int hh){return juce::Rectangle<int>(px(x),py(y),juce::jmax(1,px(ww)),juce::jmax(1,py(hh)));};
+    const int vw=juce::jmax(28,px(58)), vh=juce::jmax(12,py(17)); const auto scaleBox=[vw,vh](juce::Slider& s){s.setTextBoxStyle(juce::Slider::TextBoxBelow,false,vw,vh);};
+    scaleBox(eqMixSlider);scaleBox(mixingOutputGain);scaleBox(masteringOutputGain);for(auto& row:eqSliders)for(auto& s:row)scaleBox(s);for(auto& s:compressorSliders)scaleBox(s);for(auto& s:limiterSliders)scaleBox(s);for(auto& s:dynamicsSliders)scaleBox(s);
+    titleLabel.setBounds(b(38,20,550,36)); titleLabel.setFont(juce::Font(juce::FontOptions(22.0f*sx).withStyle("Bold")));
+    modeSelector.setBounds(b(1030,27,150,30)); moduleOrderSelector.setBounds(b(1195,27,355,30));
+    eqEnabledButton.setBounds(b(42,105,112,28)); eqMixLabel.setBounds(b(166,105,70,28)); eqMixSlider.setBounds(b(236,99,110,42));
+    for(int band=0;band<MM1AudioEngine::eqBandCount;++band){const auto i=(size_t)band;const int x=42+band*252;bandLabels[i].setBounds(b(x+2,292,242,20));filterSelectors[i].setBounds(b(x+7,315,232,25));for(int k=0;k<3;++k)eqSliders[i][(size_t)k].setBounds(b(x+4+k*80,340,76,92));}
+    compressorEnabledButton.setBounds(b(250,500,120,27)); const int cx[]={248,308,368,428,488,548,608};
+    for(int i=0;i<7;++i){const auto k=(size_t)i;compressorLabels[k].setBounds(b(cx[i],540,58,20));compressorSliders[k].setBounds(b(cx[i],562,58,230));}
+    limiterEnabledButton.setBounds(b(716,500,140,27));for(int i=0;i<3;++i){const int x=716+i*82;limiterLabels[(size_t)i].setBounds(b(x,555,78,20));limiterSliders[(size_t)i].setBounds(b(x,578,78,220));}
+    dynamicsEnabledButton.setBounds(b(1012,500,145,27));dynamicsShapeSelector.setBounds(b(1165,500,165,27));const int dx[]={1012,1120,1228};
+    for(int i=0;i<3;++i){dynamicsLabels[(size_t)i].setBounds(b(dx[i],555,100,20));dynamicsSliders[(size_t)i].setBounds(b(dx[i],578,100,180));}
+    dynamicsSyncButton.setBounds(b(1012,795,132,28));dynamicsDivisionSelector.setBounds(b(1152,795,178,28));
+    mixingLabel.setBounds(b(1380,510,180,22));mixingOutputGain.setBounds(b(1380,535,180,130));masteringLabel.setBounds(b(1380,690,180,22));masteringOutputGain.setBounds(b(1380,715,180,130));
 }
