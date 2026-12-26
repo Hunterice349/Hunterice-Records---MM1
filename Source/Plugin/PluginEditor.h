@@ -14,6 +14,8 @@ public:
 private:
     void timerCallback() override;
     void bindEQAttachments();
+    void updateQuickPresetList();
+    void applyQuickPreset();
     void configureRotary(juce::Slider& slider, const juce::String& suffix);
     MM1AudioProcessor& audioProcessor;
     int boundEQMode = -1;
@@ -23,7 +25,8 @@ private:
     bool restoringStoredSize = false;
     uint32 lastResizeTime = 0;
     int lastWidth = 1200, lastHeight = 675;
-    juce::ComboBox modeSelector;
+    juce::ComboBox modeSelector, instrumentCategorySelector, quickPresetSelector;
+    juce::TextButton quickPresetApplyButton { "APPLY" };
     juce::Slider mixingOutputGain, masteringOutputGain, eqMixSlider;
     juce::ToggleButton eqEnabledButton { "EQ ON" };
     juce::Label titleLabel, mixingLabel, masteringLabel, eqMixLabel;
