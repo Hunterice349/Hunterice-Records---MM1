@@ -368,3 +368,8 @@ void MM1AudioProcessor::setStateInformation(const void* data, int sizeInBytes)
     if (xml != nullptr && xml->hasTagName(parameters.state.getType()))
         parameters.replaceState(juce::ValueTree::fromXml(*xml));
 }
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new MM1AudioProcessor();
+}
