@@ -140,7 +140,6 @@ void MM1AudioEngine::Chain::prepare(double sampleRate, int maxBlock, int numChan
     compKnee.reset(sr, 0.02); compKnee.setCurrentAndTargetValue(6.0f);
     compMakeup.reset(sr, 0.02); compMakeup.setCurrentAndTargetValue(0.0f);
     compMix.reset(sr, 0.02); compMix.setCurrentAndTargetValue(1.0f);
-    compDetectorHpf.setCurrentAndTargetValue(20.0f);
     compDetectorHpf.reset(sr, 0.02); compDetectorHpf.setCurrentAndTargetValue(20.0f);
     compressorEnvelopeDb = -120.0f;
     detectorPreviousInput.fill(0.0f);
@@ -340,6 +339,7 @@ void MM1AudioEngine::Chain::reset() noexcept
     compAttack.setCurrentAndTargetValue(10.0f); compRelease.setCurrentAndTargetValue(100.0f);
     compKnee.setCurrentAndTargetValue(6.0f); compMakeup.setCurrentAndTargetValue(0.0f);
     compMix.setCurrentAndTargetValue(1.0f);
+    compDetectorHpf.setCurrentAndTargetValue(20.0f);
     compressorEnvelopeDb = -120.0f;
     detectorPreviousInput.fill(0.0f);
     detectorPreviousOutput.fill(0.0f);
