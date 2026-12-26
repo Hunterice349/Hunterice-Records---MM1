@@ -215,6 +215,8 @@ void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     maximumBlockSize = juce::jmax(1, samplesPerBlock);
     limiterEnvelopeGain = 1.0f;
+    limiterMixSmoother.reset(sampleRate > 0.0 ? sampleRate : 44100.0, 0.02);
+    limiterMixSmoother.setCurrentAndTargetValue(0.0f);
     dynamicsPhase = 0.0;
     const double safeSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
     dynamicsDepthSmoother.reset(safeSampleRate, 0.02);
@@ -353,8 +355,8 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         const float releaseMs = juce::jlimit(10.0f, 1000.0f, limiterRelease->load());
         const float releaseCoefficient = std::exp(-1.0f / (0.001f * releaseMs
             * static_cast<float>(juce::jmax(1.0, getSampleRate()))));
-        const float wetMix = active
-            ? juce::jlimit(0.0f, 1.0f, limiterMix->load() * 0.01f) : 0.0f;
+        limiterMixSmoother.setTargetValue(active
+            ? juce::jlimit(0.0f, 1.0f, limiterMix->load() * 0.01f) : 0.0f);
 
         if (limiterLookaheadSamples <= 0 || limiterDelayBuffer.getNumChannels() < target.getNumChannels()
             || limiterPeakDequeValues.empty()
@@ -413,6 +415,7 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                 const float delayed = limiterDelayBuffer.getSample(channel, limiterDelayWritePosition);
                 limiterDelayBuffer.setSample(channel, limiterDelayWritePosition, input);
                 const float limited = delayed * limiterEnvelopeGain;
+                const float wetMix = limiterMixSmoother.getNextValue();
                 target.setSample(channel, sample, delayed + (limited - delayed) * wetMix);
             }
             limiterDelayWritePosition = (limiterDelayWritePosition + 1) % delayLength;
