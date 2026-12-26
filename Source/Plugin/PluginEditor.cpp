@@ -96,17 +96,17 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     moduleOrderAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         audioProcessor.parameters, MM1AudioProcessor::moduleOrderId, moduleOrderSelector);
 
-    const std::array<juce::String, 7> compressorNames {
-        "THRESHOLD", "RATIO", "ATTACK", "RELEASE", "KNEE", "MAKEUP", "MIX"
+    const std::array<juce::String, 8> compressorNames {
+        "THRESHOLD", "RATIO", "ATTACK", "RELEASE", "KNEE", "MAKEUP", "MIX", "SC HPF"
     };
-    const std::array<juce::String, 7> compressorIds {
+    const std::array<juce::String, 8> compressorIds {
         MM1AudioProcessor::compressorThresholdId, MM1AudioProcessor::compressorRatioId,
         MM1AudioProcessor::compressorAttackId, MM1AudioProcessor::compressorReleaseId,
         MM1AudioProcessor::compressorKneeId, MM1AudioProcessor::compressorMakeupId,
-        MM1AudioProcessor::compressorMixId
+        MM1AudioProcessor::compressorMixId, MM1AudioProcessor::compressorDetectorHpfId
     };
-    const std::array<juce::String, 7> compressorSuffixes { " dB", ":1", " ms", " ms", " dB", " dB", "%" };
-    for (int i = 0; i < 7; ++i)
+    const std::array<juce::String, 8> compressorSuffixes { " dB", ":1", " ms", " ms", " dB", " dB", "%", " Hz" };
+    for (int i = 0; i < 8; ++i)
     {
         const auto index = static_cast<size_t>(i);
         compressorLabels[index].setText(compressorNames[index], juce::dontSendNotification);
@@ -253,13 +253,13 @@ void MM1AudioProcessorEditor::bindEQAttachments()
     };
     compressorEnabledAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         audioProcessor.parameters, moduleId(MM1AudioProcessor::compressorEnabledId), compressorEnabledButton);
-    const std::array<juce::String, 7> compIds {
+    const std::array<juce::String, 8> compIds {
         MM1AudioProcessor::compressorThresholdId, MM1AudioProcessor::compressorRatioId,
         MM1AudioProcessor::compressorAttackId, MM1AudioProcessor::compressorReleaseId,
         MM1AudioProcessor::compressorKneeId, MM1AudioProcessor::compressorMakeupId,
-        MM1AudioProcessor::compressorMixId
+        MM1AudioProcessor::compressorMixId, MM1AudioProcessor::compressorDetectorHpfId
     };
-    for (int i = 0; i < 7; ++i)
+    for (int i = 0; i < 8; ++i)
         compressorAttachments[static_cast<size_t>(i)] =
             std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                 audioProcessor.parameters, moduleId(compIds[static_cast<size_t>(i)]),
@@ -378,7 +378,7 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
 void MM1AudioProcessorEditor::resized()
 {
     int w=getWidth(), h=getHeight();
-    if(!correctingAspectRatio && std::abs(w*9-h*16)>16) { const int dw=std::abs(w-lastWidth), dh=std::abs(h-lastHeight); const int tw=juce::jlimit(960,1600,dw>=dh?w:juce::roundToInt(h*(16.0f/9.0f))); correctingAspectRatio=true; setSize(tw,juce::roundToInt(tw*0.5625f)); correctingAspectRatio=false; return; }
+    if(!correctingAspectRatio && std::abs(w*9-h*16)>16) { const int dw=std::abs(w-lastWidth), dh=std::abs(h-lastHeight); const int tw=juce::jlimit(800,1600,dw>=dh?w:juce::roundToInt(h*(16.0f/9.0f))); correctingAspectRatio=true; setSize(tw,juce::roundToInt(tw*0.5625f)); correctingAspectRatio=false; return; }
     w=getWidth(); h=getHeight(); lastWidth=w; lastHeight=h;
     if(!restoringStoredSize){pendingSizeSave=true;lastResizeTime=juce::Time::getMillisecondCounter();}
     const float sx=float(w)/1600.0f, sy=float(h)/900.0f;
@@ -390,8 +390,8 @@ void MM1AudioProcessorEditor::resized()
     modeSelector.setBounds(b(1030,27,150,30)); moduleOrderSelector.setBounds(b(1195,27,355,30));
     eqEnabledButton.setBounds(b(42,105,112,28)); eqMixLabel.setBounds(b(166,105,70,28)); eqMixSlider.setBounds(b(236,99,110,42));
     for(int band=0;band<MM1AudioEngine::eqBandCount;++band){const auto i=(size_t)band;const int x=42+band*252;bandLabels[i].setBounds(b(x+2,292,242,20));filterSelectors[i].setBounds(b(x+7,315,232,25));for(int k=0;k<3;++k)eqSliders[i][(size_t)k].setBounds(b(x+4+k*80,340,76,92));}
-    compressorEnabledButton.setBounds(b(250,500,120,27)); const int cx[]={248,308,368,428,488,548,608};
-    for(int i=0;i<7;++i){const auto k=(size_t)i;compressorLabels[k].setBounds(b(cx[i],540,58,20));compressorSliders[k].setBounds(b(cx[i],562,58,230));}
+    compressorEnabledButton.setBounds(b(250,500,120,27)); const int cx[]={248,299,350,401,452,503,554,605};
+    for(int i=0;i<8;++i){const auto k=(size_t)i;compressorLabels[k].setBounds(b(cx[i],540,48,20));compressorSliders[k].setBounds(b(cx[i],562,48,230));}
     limiterEnabledButton.setBounds(b(716,500,140,27));for(int i=0;i<3;++i){const int x=716+i*82;limiterLabels[(size_t)i].setBounds(b(x,555,78,20));limiterSliders[(size_t)i].setBounds(b(x,578,78,220));}
     dynamicsEnabledButton.setBounds(b(1012,500,145,27));dynamicsShapeSelector.setBounds(b(1165,500,165,27));const int dx[]={1012,1120,1228};
     for(int i=0;i<3;++i){dynamicsLabels[(size_t)i].setBounds(b(dx[i],555,100,20));dynamicsSliders[(size_t)i].setBounds(b(dx[i],578,100,180));}
