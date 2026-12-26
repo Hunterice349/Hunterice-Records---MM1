@@ -554,7 +554,7 @@ void MM1AudioProcessorEditor::resized()
     w=getWidth(); h=getHeight(); lastWidth=w; lastHeight=h;
     if(!restoringStoredSize){pendingSizeSave=true;lastResizeTime=juce::Time::getMillisecondCounter();}
     const float sx=float(w)/1600.0f, sy=float(h)/900.0f;
-    const auto px=[sx](int v){return juce::roundToInt(float(v)*sx);}; const auto py=[sy](int v){return juce::roundToInt(float(v)*sy*(672.0f/2048.0f)*(1600.0f/900.0f));};
+    const auto px=[sx](int v){return juce::roundToInt(float(v)*sx);}; const auto py=[sy](int v){return juce::roundToInt(float(v)*sy);};
     const auto b=[&px,&py](int x,int y,int ww,int hh){return juce::Rectangle<int>(px(x),py(y),juce::jmax(1,px(ww)),juce::jmax(1,py(hh)));};
     const int vw=juce::jmax(28,px(58)), vh=juce::jmax(12,py(17)); const auto scaleBox=[vw,vh](juce::Slider& s){s.setTextBoxStyle(juce::Slider::TextBoxBelow,false,vw,vh);};
     scaleBox(eqMixSlider);scaleBox(mixingOutputGain);scaleBox(masteringOutputGain);for(auto& row:eqSliders)for(auto& s:row)scaleBox(s);for(auto& s:compressorSliders)scaleBox(s);for(auto& s:limiterSliders)scaleBox(s);for(auto& s:dynamicsSliders)scaleBox(s);
