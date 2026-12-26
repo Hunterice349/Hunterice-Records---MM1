@@ -200,6 +200,15 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     startTimerHz(30);
 }
 
+MM1AudioProcessorEditor::~MM1AudioProcessorEditor()
+{
+    if (uiSettings != nullptr)
+    {
+        uiSettings->setValue("MM1EditorWidth", getWidth());
+        uiSettings->saveIfNeeded();
+    }
+}
+
 void MM1AudioProcessorEditor::timerCallback()
 {
     const auto* mode = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::modeParameterId);

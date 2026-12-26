@@ -7,7 +7,7 @@ class MM1AudioProcessorEditor final : public juce::AudioProcessorEditor, private
 {
 public:
     explicit MM1AudioProcessorEditor(MM1AudioProcessor&);
-    ~MM1AudioProcessorEditor() override = default;
+    ~MM1AudioProcessorEditor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
 
