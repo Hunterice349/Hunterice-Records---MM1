@@ -38,7 +38,7 @@ private:
     std::array<juce::Slider, 3> limiterSliders;
     std::array<juce::Label, 3> limiterLabels;
     juce::ToggleButton dynamicsEnabledButton { "DYNAMICS ON" };
-    std::array<juce::Slider, 3> dynamicsSliders;
+    std::array<juce::Slider, 4> dynamicsSliders;
     std::array<juce::Label, 3> dynamicsLabels;
     juce::ComboBox dynamicsShapeSelector, dynamicsDivisionSelector;
     juce::ToggleButton dynamicsSyncButton { "HOST SYNC" };
@@ -53,7 +53,7 @@ private:
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 3> limiterAttachments;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> dynamicsEnabledAttachment, dynamicsSyncAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> dynamicsDivisionAttachment;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 3> dynamicsAttachments;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 4> dynamicsAttachments;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> dynamicsShapeAttachment;
     std::array<std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 3>, MM1AudioEngine::eqBandCount> eqAttachments;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MM1AudioProcessorEditor)
