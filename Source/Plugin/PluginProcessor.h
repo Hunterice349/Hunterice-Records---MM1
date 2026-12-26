@@ -30,6 +30,12 @@ public:
     float getCompressorGainReductionDb() const noexcept
     {
         const auto* mode = parameters.getRawParameterValue(modeParameterId);
+        const auto selected = mode != nullptr && mode->load() >= 0.5f ? MM1AudioEngine::Mode::mastering : MM1AudioEngine::Mode::mixing;
+        return audioEngine.getCompressorGainReductionDb(selected);
+    }
+    float getCompressorGainReductionDb() const noexcept
+    {
+        const auto* mode = parameters.getRawParameterValue(modeParameterId);
         const auto selected = mode != nullptr && mode->load() >= 0.5f
             ? MM1AudioEngine::Mode::mastering : MM1AudioEngine::Mode::mixing;
         return audioEngine.getCompressorGainReductionDb(selected);
