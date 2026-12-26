@@ -119,10 +119,19 @@ void MM1AudioEngine::Chain::prepare(double sampleRate, int maxBlock, int numChan
     maximumBlockSize = juce::jmax(1, maxBlock);
     channels = juce::jlimit(1, 2, numChannels);
     dryBuffer.setSize(channels, maximumBlockSize, false, true, true);
+    compressorDryBuffer.setSize(channels, maximumBlockSize, false, true, true);
     outputGain.reset(sr, 0.02);
     outputGain.setCurrentAndTargetValue(1.0f);
     eqMix.reset(sr, 0.02);
     eqMix.setCurrentAndTargetValue(1.0f);
+    compThreshold.reset(sr, 0.02); compThreshold.setCurrentAndTargetValue(-18.0f);
+    compRatio.reset(sr, 0.02); compRatio.setCurrentAndTargetValue(3.0f);
+    compAttack.reset(sr, 0.02); compAttack.setCurrentAndTargetValue(10.0f);
+    compRelease.reset(sr, 0.02); compRelease.setCurrentAndTargetValue(100.0f);
+    compKnee.reset(sr, 0.02); compKnee.setCurrentAndTargetValue(6.0f);
+    compMakeup.reset(sr, 0.02); compMakeup.setCurrentAndTargetValue(0.0f);
+    compMix.reset(sr, 0.02); compMix.setCurrentAndTargetValue(1.0f);
+    compressorEnvelopeDb = -120.0f;
 
     for (int band = 0; band < eqBandCount; ++band)
     {
@@ -143,18 +152,12 @@ void MM1AudioEngine::Chain::prepare(double sampleRate, int maxBlock, int numChan
     }
 }
 
-void MM1AudioEngine::Chain::process(juce::AudioBuffer<float>& buffer, float outputDb,
-                                    bool enabled, float mix, const EQSettings& settings,
-                                    double sampleRate) noexcept
+void MM1AudioEngine::Chain::processEq(juce::AudioBuffer<float>& buffer, bool enabled, float mix,
+                                           const EQSettings& settings, double sampleRate) noexcept
 {
     const int samples = buffer.getNumSamples();
     const int numChannels = juce::jmin(buffer.getNumChannels(), channels);
-    if (samples <= 0 || numChannels <= 0 || samples > maximumBlockSize)
-        return;
-
-    outputGain.setTargetValue(juce::Decibels::decibelsToGain(outputDb));
     eqMix.setTargetValue(enabled ? juce::jlimit(0.0f, 1.0f, mix) : 0.0f);
-
     for (int channel = 0; channel < numChannels; ++channel)
         dryBuffer.copyFrom(channel, 0, buffer, channel, 0, samples);
 
@@ -176,11 +179,9 @@ void MM1AudioEngine::Chain::process(juce::AudioBuffer<float>& buffer, float outp
                 filters[index][static_cast<size_t>(channel)].setFilter(
                     static_cast<float>(sampleRate), f, g, bandwidth, type);
         }
-
         for (int i = start; i < start + count; ++i)
         {
             const float blend = eqMix.getNextValue();
-            const float gain = outputGain.getNextValue();
             for (int channel = 0; channel < numChannels; ++channel)
             {
                 auto* data = buffer.getWritePointer(channel);
@@ -188,9 +189,104 @@ void MM1AudioEngine::Chain::process(juce::AudioBuffer<float>& buffer, float outp
                 float wet = data[i];
                 for (int band = 0; band < eqBandCount; ++band)
                     wet = filters[static_cast<size_t>(band)][static_cast<size_t>(channel)].process(wet);
-                data[i] = (dry + (wet - dry) * blend) * gain;
+                data[i] = dry + (wet - dry) * blend;
             }
         }
+    }
+}
+
+void MM1AudioEngine::Chain::processCompressor(juce::AudioBuffer<float>& buffer,
+                                               const CompressorSettings& settings,
+                                               double sampleRate) noexcept
+{
+    const int samples = buffer.getNumSamples();
+    const int numChannels = juce::jmin(buffer.getNumChannels(), channels);
+    if (samples <= 0 || numChannels <= 0) return;
+
+    compThreshold.setTargetValue(juce::jlimit(-60.0f, 0.0f, settings.thresholdDb));
+    compRatio.setTargetValue(juce::jlimit(1.0f, 20.0f, settings.ratio));
+    compAttack.setTargetValue(juce::jlimit(0.1f, 200.0f, settings.attackMs));
+    compRelease.setTargetValue(juce::jlimit(5.0f, 2000.0f, settings.releaseMs));
+    compKnee.setTargetValue(juce::jlimit(0.0f, 24.0f, settings.kneeDb));
+    compMakeup.setTargetValue(juce::jlimit(-24.0f, 24.0f, settings.makeupDb));
+    compMix.setTargetValue(settings.enabled ? juce::jlimit(0.0f, 1.0f, settings.mix * 0.01f) : 0.0f);
+
+    for (int channel = 0; channel < numChannels; ++channel)
+        compressorDryBuffer.copyFrom(channel, 0, buffer, channel, 0, samples);
+
+    constexpr int updateInterval = 16;
+    const float sr = static_cast<float>(juce::jmax(1.0, sampleRate));
+    for (int start = 0; start < samples; start += updateInterval)
+    {
+        const int count = juce::jmin(updateInterval, samples - start);
+        const float threshold = compThreshold.skip(count);
+        const float ratio = compRatio.skip(count);
+        const float attackMs = compAttack.skip(count);
+        const float releaseMs = compRelease.skip(count);
+        const float knee = compKnee.skip(count);
+        const float makeupGain = juce::Decibels::decibelsToGain(compMakeup.skip(count));
+        const float blend = compMix.skip(count);
+        const float attackCoeff = std::exp(-1.0f / (0.001f * attackMs * sr));
+        const float releaseCoeff = std::exp(-1.0f / (0.001f * releaseMs * sr));
+
+        for (int i = start; i < start + count; ++i)
+        {
+            float detector = 0.0f;
+            for (int channel = 0; channel < numChannels; ++channel)
+                detector = juce::jmax(detector, std::abs(buffer.getSample(channel, i)));
+            const float detectorDb = juce::Decibels::gainToDecibels(detector, -120.0f);
+            const float coefficient = detectorDb > compressorEnvelopeDb ? attackCoeff : releaseCoeff;
+            compressorEnvelopeDb = coefficient * compressorEnvelopeDb + (1.0f - coefficient) * detectorDb;
+
+            const float overDb = compressorEnvelopeDb - threshold;
+            float compressedDb = compressorEnvelopeDb;
+            const float halfKnee = knee * 0.5f;
+            if (knee > 0.0f && overDb > -halfKnee && overDb < halfKnee)
+            {
+                const float x = overDb + halfKnee;
+                compressedDb += (1.0f / ratio - 1.0f) * x * x / (2.0f * knee);
+            }
+            else if (overDb >= halfKnee)
+                compressedDb = threshold + overDb / ratio;
+
+            const float reductionGain = juce::Decibels::decibelsToGain(compressedDb - compressorEnvelopeDb);
+            const float wetGain = reductionGain * makeupGain;
+            for (int channel = 0; channel < numChannels; ++channel)
+            {
+                const float dry = compressorDryBuffer.getSample(channel, i);
+                const float wet = buffer.getSample(channel, i) * wetGain;
+                buffer.setSample(channel, i, dry + (wet - dry) * blend);
+            }
+        }
+    }
+}
+
+void MM1AudioEngine::Chain::process(juce::AudioBuffer<float>& buffer, float outputDb, bool enabled,
+                                    float mix, const EQSettings& settings,
+                                    const CompressorSettings& compressor, ModuleOrder order,
+                                    double sampleRate) noexcept
+{
+    const int samples = buffer.getNumSamples();
+    const int numChannels = juce::jmin(buffer.getNumChannels(), channels);
+    if (samples <= 0 || numChannels <= 0 || samples > maximumBlockSize) return;
+
+    outputGain.setTargetValue(juce::Decibels::decibelsToGain(outputDb));
+    if (order == ModuleOrder::compressorThenEq)
+    {
+        processCompressor(buffer, compressor, sampleRate);
+        processEq(buffer, enabled, mix, settings, sampleRate);
+    }
+    else
+    {
+        processEq(buffer, enabled, mix, settings, sampleRate);
+        processCompressor(buffer, compressor, sampleRate);
+    }
+
+    for (int i = 0; i < samples; ++i)
+    {
+        const float gain = outputGain.getNextValue();
+        for (int channel = 0; channel < numChannels; ++channel)
+            buffer.setSample(channel, i, buffer.getSample(channel, i) * gain);
     }
 }
 
@@ -198,6 +294,11 @@ void MM1AudioEngine::Chain::reset() noexcept
 {
     outputGain.setCurrentAndTargetValue(1.0f);
     eqMix.setCurrentAndTargetValue(1.0f);
+    compThreshold.setCurrentAndTargetValue(-18.0f); compRatio.setCurrentAndTargetValue(3.0f);
+    compAttack.setCurrentAndTargetValue(10.0f); compRelease.setCurrentAndTargetValue(100.0f);
+    compKnee.setCurrentAndTargetValue(6.0f); compMakeup.setCurrentAndTargetValue(0.0f);
+    compMix.setCurrentAndTargetValue(1.0f);
+    compressorEnvelopeDb = -120.0f;
     for (auto& band : filters)
         for (auto& filter : band)
             filter.reset();
@@ -231,13 +332,14 @@ void MM1AudioEngine::reset() noexcept
 void MM1AudioEngine::process(juce::AudioBuffer<float>& buffer, Mode mode,
                              float mixingOutputDb, float masteringOutputDb,
                              bool eqEnabled, float eqMixValue,
-                             const EQSettings& eqSettings) noexcept
+                             const EQSettings& eqSettings, const CompressorSettings& compressor,
+                             ModuleOrder order) noexcept
 {
     if (!isPrepared || buffer.getNumChannels() > preparedChannels)
         return;
 
     if (mode == Mode::mastering)
-        masteringChain.process(buffer, masteringOutputDb, eqEnabled, eqMixValue, eqSettings, currentSampleRate);
+        masteringChain.process(buffer, masteringOutputDb, eqEnabled, eqMixValue, eqSettings, compressor, order, currentSampleRate);
     else
-        mixingChain.process(buffer, mixingOutputDb, eqEnabled, eqMixValue, eqSettings, currentSampleRate);
+        mixingChain.process(buffer, mixingOutputDb, eqEnabled, eqMixValue, eqSettings, compressor, order, currentSampleRate);
 }

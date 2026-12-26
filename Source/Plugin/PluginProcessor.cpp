@@ -51,6 +51,39 @@ juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createPar
         layout.add(std::make_unique<juce::AudioParameterChoice>(
             juce::ParameterID { eqTypeId(band), 1 }, "Filter Type" + suffix, filterTypes, 0));
     }
+    layout.add(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID { compressorEnabledId, 1 }, "Compressor Enabled", true));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { compressorThresholdId, 1 }, "Compressor Threshold",
+        juce::NormalisableRange<float> { -60.0f, 0.0f, 0.01f }, -18.0f,
+        juce::AudioParameterFloatAttributes().withLabel("dB")));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { compressorRatioId, 1 }, "Compressor Ratio",
+        juce::NormalisableRange<float> { 1.0f, 20.0f, 0.01f }, 3.0f,
+        juce::AudioParameterFloatAttributes().withLabel(":1")));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { compressorAttackId, 1 }, "Compressor Attack",
+        juce::NormalisableRange<float> { 0.1f, 200.0f, 0.01f, 0.35f }, 10.0f,
+        juce::AudioParameterFloatAttributes().withLabel("ms")));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { compressorReleaseId, 1 }, "Compressor Release",
+        juce::NormalisableRange<float> { 5.0f, 2000.0f, 0.01f, 0.35f }, 100.0f,
+        juce::AudioParameterFloatAttributes().withLabel("ms")));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { compressorKneeId, 1 }, "Compressor Knee",
+        juce::NormalisableRange<float> { 0.0f, 24.0f, 0.01f }, 6.0f,
+        juce::AudioParameterFloatAttributes().withLabel("dB")));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { compressorMakeupId, 1 }, "Compressor Makeup",
+        juce::NormalisableRange<float> { -24.0f, 24.0f, 0.01f }, 0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("dB")));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { compressorMixId, 1 }, "Compressor Mix",
+        juce::NormalisableRange<float> { 0.0f, 100.0f, 0.1f }, 100.0f,
+        juce::AudioParameterFloatAttributes().withLabel("%")));
+    juce::StringArray orders { "EQ > COMP", "COMP > EQ" };
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { moduleOrderId, 1 }, "Module Order", orders, 0));
     return layout;
 }
 
@@ -79,8 +112,27 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const auto* masteringGain = parameters.getRawParameterValue(masteringGainParameterId);
     const auto* enabled = parameters.getRawParameterValue(eqEnabledParameterId);
     const auto* mix = parameters.getRawParameterValue(eqMixParameterId);
-    if (modeValue == nullptr || mixingGain == nullptr || masteringGain == nullptr || enabled == nullptr || mix == nullptr)
+    const auto* compEnabled = parameters.getRawParameterValue(compressorEnabledId);
+    const auto* compThreshold = parameters.getRawParameterValue(compressorThresholdId);
+    const auto* compRatio = parameters.getRawParameterValue(compressorRatioId);
+    const auto* compAttack = parameters.getRawParameterValue(compressorAttackId);
+    const auto* compRelease = parameters.getRawParameterValue(compressorReleaseId);
+    const auto* compKnee = parameters.getRawParameterValue(compressorKneeId);
+    const auto* compMakeup = parameters.getRawParameterValue(compressorMakeupId);
+    const auto* compMix = parameters.getRawParameterValue(compressorMixId);
+    const auto* orderValue = parameters.getRawParameterValue(moduleOrderId);
+    if (modeValue == nullptr || mixingGain == nullptr || masteringGain == nullptr || enabled == nullptr || mix == nullptr
+        || compEnabled == nullptr || compThreshold == nullptr || compRatio == nullptr || compAttack == nullptr
+        || compRelease == nullptr || compKnee == nullptr || compMakeup == nullptr || compMix == nullptr || orderValue == nullptr)
         return;
+
+    MM1AudioEngine::CompressorSettings compressor {
+        compThreshold->load(), compRatio->load(), compAttack->load(), compRelease->load(),
+        compKnee->load(), compMakeup->load(), compMix->load(), compEnabled->load() >= 0.5f
+    };
+    const auto order = orderValue->load() >= 0.5f
+        ? MM1AudioEngine::ModuleOrder::compressorThenEq
+        : MM1AudioEngine::ModuleOrder::eqThenCompressor;
 
     MM1AudioEngine::EQSettings eqSettings {};
     for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
@@ -98,7 +150,7 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     }
     const auto mode = modeValue->load() >= 0.5f ? MM1AudioEngine::Mode::mastering : MM1AudioEngine::Mode::mixing;
     audioEngine.process(buffer, mode, mixingGain->load(), masteringGain->load(),
-                        enabled->load() >= 0.5f, mix->load() * 0.01f, eqSettings);
+                        enabled->load() >= 0.5f, mix->load() * 0.01f, eqSettings, compressor, order);
 }
 
 juce::AudioProcessorEditor* MM1AudioProcessor::createEditor() { return new MM1AudioProcessorEditor(*this); }

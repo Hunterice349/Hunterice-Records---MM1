@@ -79,16 +79,51 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     masteringGainAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         audioProcessor.parameters, MM1AudioProcessor::masteringGainParameterId, masteringOutputGain);
 
+    compressorEnabledButton.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffe6dfd0));
+    addAndMakeVisible(compressorEnabledButton);
+    compressorEnabledAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, MM1AudioProcessor::compressorEnabledId, compressorEnabledButton);
+
+    moduleOrderSelector.addItem("EQ > COMP", 1);
+    moduleOrderSelector.addItem("COMP > EQ", 2);
+    moduleOrderSelector.setTooltip("Processing order for the EQ and Compressor modules");
+    addAndMakeVisible(moduleOrderSelector);
+    moduleOrderAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        audioProcessor.parameters, MM1AudioProcessor::moduleOrderId, moduleOrderSelector);
+
+    const std::array<juce::String, 7> compressorNames {
+        "THRESHOLD", "RATIO", "ATTACK", "RELEASE", "KNEE", "MAKEUP", "MIX"
+    };
+    const std::array<juce::String, 7> compressorIds {
+        MM1AudioProcessor::compressorThresholdId, MM1AudioProcessor::compressorRatioId,
+        MM1AudioProcessor::compressorAttackId, MM1AudioProcessor::compressorReleaseId,
+        MM1AudioProcessor::compressorKneeId, MM1AudioProcessor::compressorMakeupId,
+        MM1AudioProcessor::compressorMixId
+    };
+    const std::array<juce::String, 7> compressorSuffixes { " dB", ":1", " ms", " ms", " dB", " dB", "%" };
+    for (int i = 0; i < 7; ++i)
+    {
+        const auto index = static_cast<size_t>(i);
+        compressorLabels[index].setText(compressorNames[index], juce::dontSendNotification);
+        compressorLabels[index].setJustificationType(juce::Justification::centred);
+        compressorLabels[index].setColour(juce::Label::textColourId, juce::Colour(0xffb99a65));
+        addAndMakeVisible(compressorLabels[index]);
+        configureRotary(compressorSliders[index], compressorSuffixes[index]);
+        compressorSliders[index].setTooltip(compressorNames[index]);
+        compressorAttachments[index] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+            audioProcessor.parameters, compressorIds[index], compressorSliders[index]);
+    }
+
     setResizable(true, true);
-    setResizeLimits(850, 650, 1600, 1100);
-    setSize(1120, 820);
+    setResizeLimits(1050, 900, 1800, 1300);
+    setSize(1400, 1000);
     startTimerHz(30);
 }
 
 void MM1AudioProcessorEditor::configureRotary(juce::Slider& slider, const juce::String& suffix)
 {
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 72, 18);
+    slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 64, 18);
     slider.setTextValueSuffix(suffix);
     slider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xffb99a65));
     slider.setColour(juce::Slider::thumbColourId, juce::Colour(0xffeee5d5));
@@ -173,34 +208,40 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
 
 void MM1AudioProcessorEditor::resized()
 {
-    auto area = getLocalBounds().reduced(36);
-    titleLabel.setBounds(area.removeFromTop(42));
-    auto top = area.removeFromTop(36);
-    modeSelector.setBounds(top.removeFromLeft(180));
-    eqEnabledButton.setBounds(top.removeFromLeft(120));
-    eqMixLabel.setBounds(top.removeFromLeft(80));
-    eqMixSlider.setBounds(top.removeFromLeft(130));
+    const int width = getWidth();
+    titleLabel.setBounds(36, 28, width - 72, 38);
 
-    area.removeFromTop(265);
-    const int cardWidth = area.getWidth() / MM1AudioEngine::eqBandCount;
+    modeSelector.setBounds(36, 78, 180, 30);
+    eqEnabledButton.setBounds(228, 78, 110, 30);
+    eqMixLabel.setBounds(350, 78, 72, 30);
+    eqMixSlider.setBounds(425, 70, 125, 48);
+
+    const int cardWidth = (width - 72) / MM1AudioEngine::eqBandCount;
     for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
     {
         const auto index = static_cast<size_t>(band);
-        auto card = area.removeFromLeft(cardWidth).reduced(3, 0);
-        bandLabels[index].setBounds(card.removeFromTop(22));
-        filterSelectors[index].setBounds(card.removeFromTop(26));
-        auto controls = card.removeFromTop(150);
-        const int controlWidth = controls.getWidth() / 3;
+        auto cardX = 36 + band * cardWidth;
+        bandLabels[index].setBounds(cardX + 3, 345, cardWidth - 6, 22);
+        filterSelectors[index].setBounds(cardX + 3, 370, cardWidth - 6, 27);
+        const int controlWidth = (cardWidth - 12) / 3;
         for (int control = 0; control < 3; ++control)
             eqSliders[index][static_cast<size_t>(control)].setBounds(
-                controls.removeFromLeft(controlWidth).reduced(1, 2));
+                cardX + 3 + control * controlWidth, 402, controlWidth, 142);
     }
-    area.removeFromTop(8);
-    const int bottomWidth = area.getWidth() / 2;
-    auto left = area.removeFromLeft(bottomWidth);
-    auto right = area;
-    mixingLabel.setBounds(left.removeFromTop(22));
-    mixingOutputGain.setBounds(left.removeFromLeft(150));
-    masteringLabel.setBounds(right.removeFromTop(22));
-    masteringOutputGain.setBounds(right.removeFromLeft(150));
+
+    compressorEnabledButton.setBounds(36, 565, 125, 28);
+    moduleOrderSelector.setBounds(175, 565, 170, 28);
+    const int compWidth = (width - 72) / 7;
+    for (int i = 0; i < 7; ++i)
+    {
+        const auto index = static_cast<size_t>(i);
+        const int x = 36 + i * compWidth;
+        compressorLabels[index].setBounds(x + 2, 602, compWidth - 4, 22);
+        compressorSliders[index].setBounds(x + 2, 626, compWidth - 4, 155);
+    }
+
+    mixingLabel.setBounds(36, 825, 190, 22);
+    mixingOutputGain.setBounds(36, 850, 190, 115);
+    masteringLabel.setBounds(250, 825, 190, 22);
+    masteringOutputGain.setBounds(250, 850, 190, 115);
 }

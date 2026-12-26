@@ -17,6 +17,19 @@ public:
         EQFilterType type = EQFilterType::bell;
     };
     using EQSettings = std::array<EQBand, eqBandCount>;
+    enum class ModuleOrder { eqThenCompressor = 0, compressorThenEq = 1 };
+
+    struct CompressorSettings
+    {
+        float thresholdDb = -18.0f;
+        float ratio = 3.0f;
+        float attackMs = 10.0f;
+        float releaseMs = 100.0f;
+        float kneeDb = 6.0f;
+        float makeupDb = 0.0f;
+        float mix = 100.0f;
+        bool enabled = true;
+    };
 
     static float getBandMagnitudeDb(double sampleRate, float frequency, const EQBand& band) noexcept;
 
@@ -25,7 +38,8 @@ public:
     void reset() noexcept;
     void process(juce::AudioBuffer<float>& buffer, Mode mode,
                  float mixingOutputDb, float masteringOutputDb,
-                 bool eqEnabled, float eqMix, const EQSettings& eqSettings) noexcept;
+                 bool eqEnabled, float eqMix, const EQSettings& eqSettings,
+                 const CompressorSettings& compressor, ModuleOrder order) noexcept;
 
 private:
     struct Biquad
@@ -46,13 +60,22 @@ private:
         std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, eqBandCount> gainDb;
         std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, eqBandCount> q;
         std::array<std::array<Biquad, 2>, eqBandCount> filters {};
-        juce::AudioBuffer<float> dryBuffer;
+        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compThreshold, compRatio;
+        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compAttack, compRelease;
+        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compKnee, compMakeup, compMix;
+        juce::AudioBuffer<float> dryBuffer, compressorDryBuffer;
+        float compressorEnvelopeDb = -120.0f;
         int maximumBlockSize = 0;
         int channels = 0;
 
         void prepare(double sampleRate, int maxBlock, int numChannels, const EQSettings& defaults);
         void process(juce::AudioBuffer<float>& buffer, float outputDb, bool enabled,
-                     float mix, const EQSettings& settings, double sampleRate) noexcept;
+                     float mix, const EQSettings& settings, const CompressorSettings& compressor,
+                     ModuleOrder order, double sampleRate) noexcept;
+        void processEq(juce::AudioBuffer<float>& buffer, bool enabled, float mix,
+                       const EQSettings& settings, double sampleRate) noexcept;
+        void processCompressor(juce::AudioBuffer<float>& buffer, const CompressorSettings& settings,
+                               double sampleRate) noexcept;
         void reset() noexcept;
     };
 

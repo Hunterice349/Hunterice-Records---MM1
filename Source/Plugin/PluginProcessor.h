@@ -36,6 +36,15 @@ public:
     static juce::String eqGainId(int band) { return "eq.band." + juce::String(band + 1) + ".gain"; }
     static juce::String eqQId(int band) { return "eq.band." + juce::String(band + 1) + ".q"; }
     static juce::String eqTypeId(int band) { return "eq.band." + juce::String(band + 1) + ".type"; }
+    static constexpr const char* compressorEnabledId = "comp.enabled";
+    static constexpr const char* compressorThresholdId = "comp.threshold";
+    static constexpr const char* compressorRatioId = "comp.ratio";
+    static constexpr const char* compressorAttackId = "comp.attack";
+    static constexpr const char* compressorReleaseId = "comp.release";
+    static constexpr const char* compressorKneeId = "comp.knee";
+    static constexpr const char* compressorMakeupId = "comp.makeup";
+    static constexpr const char* compressorMixId = "comp.mix";
+    static constexpr const char* moduleOrderId = "global.moduleOrder";
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
