@@ -462,7 +462,9 @@ void MM1AudioProcessorEditor::updateEQPointFromMouse(juce::Point<int> position)
 
 void MM1AudioProcessorEditor::configureRotary(juce::Slider& slider, const juce::String& suffix)
 {
-    slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);\n    slider.setRotaryParameters(juce::MathConstants<float>::pi, juce::MathConstants<float>::twoPi, true);\n    slider.setLookAndFeel(&knobLookAndFeel);
+    slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    slider.setRotaryParameters(juce::MathConstants<float>::pi, juce::MathConstants<float>::twoPi, true);
+    slider.setLookAndFeel(&knobLookAndFeel);
     slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 64, 18);
     slider.setTextValueSuffix(suffix);
     slider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xff48d597));
