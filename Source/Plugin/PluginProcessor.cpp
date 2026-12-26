@@ -343,7 +343,9 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         const float wetMix = active
             ? juce::jlimit(0.0f, 1.0f, limiterMix->load() * 0.01f) : 0.0f;
 
-        if (limiterLookaheadSamples <= 0 || limiterDelayBuffer.getNumChannels() < target.getNumChannels())
+        if (limiterLookaheadSamples <= 0 || limiterDelayBuffer.getNumChannels() < target.getNumChannels()
+            || limiterPeakDequeValues.empty()
+            || limiterPeakDequeIndices.size() != limiterPeakDequeValues.size())
             return;
 
         const int delayLength = limiterDelayBuffer.getNumSamples();
