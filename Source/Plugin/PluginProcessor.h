@@ -35,6 +35,7 @@ public:
     static juce::String eqFrequencyId(int band) { return "eq.band." + juce::String(band + 1) + ".freq"; }
     static juce::String eqGainId(int band) { return "eq.band." + juce::String(band + 1) + ".gain"; }
     static juce::String eqQId(int band) { return "eq.band." + juce::String(band + 1) + ".q"; }
+    static juce::String eqTypeId(int band) { return "eq.band." + juce::String(band + 1) + ".type"; }
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();

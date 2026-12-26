@@ -30,12 +30,20 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     eqMixAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         audioProcessor.parameters, MM1AudioProcessor::eqMixParameterId, eqMixSlider);
 
+    const juce::StringArray filterNames { "Bell", "Low Shelf", "High Shelf", "Low Cut", "High Cut", "Notch" };
     for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
     {
-        bandLabels[static_cast<size_t>(band)].setText("BAND " + juce::String(band + 1), juce::dontSendNotification);
-        bandLabels[static_cast<size_t>(band)].setJustificationType(juce::Justification::centred);
-        bandLabels[static_cast<size_t>(band)].setColour(juce::Label::textColourId, juce::Colour(0xffb99a65));
-        addAndMakeVisible(bandLabels[static_cast<size_t>(band)]);
+        const auto index = static_cast<size_t>(band);
+        bandLabels[index].setText("BAND " + juce::String(band + 1), juce::dontSendNotification);
+        bandLabels[index].setJustificationType(juce::Justification::centred);
+        bandLabels[index].setColour(juce::Label::textColourId, juce::Colour(0xffb99a65));
+        addAndMakeVisible(bandLabels[index]);
+
+        filterSelectors[index].addItemList(filterNames, 1);
+        filterSelectors[index].setTooltip("EQ filter type");
+        addAndMakeVisible(filterSelectors[index]);
+        filterAttachments[index] = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+            audioProcessor.parameters, MM1AudioProcessor::eqTypeId(band), filterSelectors[index]);
 
         const std::array<juce::String, 3> suffixes { " Hz", " dB", "" };
         const std::array<juce::String, 3> tooltips { "Band frequency", "Band gain", "Band Q / bandwidth" };
@@ -44,11 +52,11 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
         };
         for (int control = 0; control < 3; ++control)
         {
-            auto& slider = eqSliders[static_cast<size_t>(band)][static_cast<size_t>(control)];
+            auto& slider = eqSliders[index][static_cast<size_t>(control)];
             configureRotary(slider, suffixes[static_cast<size_t>(control)]);
             slider.setTooltip(tooltips[static_cast<size_t>(control)]);
             addAndMakeVisible(slider);
-            eqAttachments[static_cast<size_t>(band)][static_cast<size_t>(control)] =
+            eqAttachments[index][static_cast<size_t>(control)] =
                 std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                     audioProcessor.parameters, ids[static_cast<size_t>(control)], slider);
         }
@@ -125,9 +133,11 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
     const bool active = enabled != nullptr && enabled->load() >= 0.5f;
     const float wet = mix != nullptr ? mix->load() * 0.01f : 1.0f;
     juce::Path response;
-    for (int x = 0; x < static_cast<int>(graph.getWidth() - 16.0f); ++x)
+    const auto sampleRate = juce::jmax(22050.0, audioProcessor.getSampleRate());
+    const int plotWidth = juce::jmax(1, static_cast<int>(graph.getWidth() - 16.0f));
+    for (int x = 0; x < plotWidth; ++x)
     {
-        const float proportion = static_cast<float>(x) / juce::jmax(1.0f, graph.getWidth() - 17.0f);
+        const float proportion = static_cast<float>(x) / juce::jmax(1, plotWidth - 1);
         const float frequency = 20.0f * std::pow(1000.0f, proportion);
         float responseDb = 0.0f;
         for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
@@ -135,11 +145,15 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
             const auto* f = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::eqFrequencyId(band));
             const auto* gain = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::eqGainId(band));
             const auto* q = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::eqQId(band));
-            if (f && gain && q)
+            const auto* type = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::eqTypeId(band));
+            if (f && gain && q && type)
             {
-                const float octaveDistance = std::log2(frequency / juce::jmax(20.0f, f->load()));
-                const float width = 1.0f / juce::jmax(0.15f, q->load());
-                responseDb += gain->load() * std::exp(-0.5f * std::pow(octaveDistance / width, 2.0f));
+                const int typeIndex = juce::jlimit(0, 5, static_cast<int>(std::round(type->load())));
+                MM1AudioEngine::EQBand bandSettings {
+                    f->load(), gain->load(), q->load(),
+                    static_cast<MM1AudioEngine::EQFilterType>(typeIndex)
+                };
+                responseDb += MM1AudioEngine::getBandMagnitudeDb(sampleRate, frequency, bandSettings);
             }
         }
         responseDb = active ? responseDb * wet : 0.0f;
@@ -154,7 +168,7 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
     g.setFont(11.0f);
     g.drawText("20 Hz", static_cast<int>(graph.getX() + 8), static_cast<int>(graph.getBottom() - 20), 60, 14, juce::Justification::left);
     g.drawText("20 kHz", static_cast<int>(graph.getRight() - 68), static_cast<int>(graph.getBottom() - 20), 60, 14, juce::Justification::right);
-    g.drawText("BUILD 03  |  SIX-BAND PARAMETRIC EQ", 36, getHeight() - 22, getWidth() - 72, 14, juce::Justification::centredLeft);
+    g.drawText("BUILD 03  |  SIX-BAND PARAMETRIC EQ + FILTER TYPES", 36, getHeight() - 22, getWidth() - 72, 14, juce::Justification::centredLeft);
 }
 
 void MM1AudioProcessorEditor::resized()
@@ -171,12 +185,14 @@ void MM1AudioProcessorEditor::resized()
     const int cardWidth = area.getWidth() / MM1AudioEngine::eqBandCount;
     for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
     {
+        const auto index = static_cast<size_t>(band);
         auto card = area.removeFromLeft(cardWidth).reduced(3, 0);
-        bandLabels[static_cast<size_t>(band)].setBounds(card.removeFromTop(24));
+        bandLabels[index].setBounds(card.removeFromTop(22));
+        filterSelectors[index].setBounds(card.removeFromTop(26));
         auto controls = card.removeFromTop(150);
         const int controlWidth = controls.getWidth() / 3;
         for (int control = 0; control < 3; ++control)
-            eqSliders[static_cast<size_t>(band)][static_cast<size_t>(control)].setBounds(
+            eqSliders[index][static_cast<size_t>(control)].setBounds(
                 controls.removeFromLeft(controlWidth).reduced(1, 2));
     }
     area.removeFromTop(8);

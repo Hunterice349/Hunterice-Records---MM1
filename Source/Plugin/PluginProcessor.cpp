@@ -33,6 +33,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createPar
         juce::AudioParameterFloatAttributes().withLabel("%")));
 
     constexpr std::array<float, MM1AudioEngine::eqBandCount> defaults { 80.0f, 200.0f, 500.0f, 1500.0f, 5000.0f, 12000.0f };
+    const juce::StringArray filterTypes { "Bell", "Low Shelf", "High Shelf", "Low Cut", "High Cut", "Notch" };
     for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
     {
         const auto suffix = " Band " + juce::String(band + 1);
@@ -47,6 +48,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createPar
         layout.add(std::make_unique<juce::AudioParameterFloat>(
             juce::ParameterID { eqQId(band), 1 }, "Q" + suffix,
             juce::NormalisableRange<float> { 0.1f, 18.0f, 0.001f, 0.35f }, 1.0f));
+        layout.add(std::make_unique<juce::AudioParameterChoice>(
+            juce::ParameterID { eqTypeId(band), 1 }, "Filter Type" + suffix, filterTypes, 0));
     }
     return layout;
 }
@@ -85,8 +88,13 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         const auto* frequency = parameters.getRawParameterValue(eqFrequencyId(band));
         const auto* gain = parameters.getRawParameterValue(eqGainId(band));
         const auto* q = parameters.getRawParameterValue(eqQId(band));
-        if (frequency == nullptr || gain == nullptr || q == nullptr) return;
-        eqSettings[static_cast<size_t>(band)] = { frequency->load(), gain->load(), q->load() };
+        const auto* type = parameters.getRawParameterValue(eqTypeId(band));
+        if (frequency == nullptr || gain == nullptr || q == nullptr || type == nullptr) return;
+        const int typeIndex = juce::jlimit(0, 5, static_cast<int>(std::round(type->load())));
+        eqSettings[static_cast<size_t>(band)] = {
+            frequency->load(), gain->load(), q->load(),
+            static_cast<MM1AudioEngine::EQFilterType>(typeIndex)
+        };
     }
     const auto mode = modeValue->load() >= 0.5f ? MM1AudioEngine::Mode::mastering : MM1AudioEngine::Mode::mixing;
     audioEngine.process(buffer, mode, mixingGain->load(), masteringGain->load(),

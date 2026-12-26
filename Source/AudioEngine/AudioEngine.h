@@ -6,6 +6,7 @@ class MM1AudioEngine final
 {
 public:
     enum class Mode { mixing, mastering };
+    enum class EQFilterType { bell = 0, lowShelf, highShelf, lowCut, highCut, notch };
     static constexpr int eqBandCount = 6;
 
     struct EQBand
@@ -13,8 +14,11 @@ public:
         float frequency = 1000.0f;
         float gainDb = 0.0f;
         float q = 1.0f;
+        EQFilterType type = EQFilterType::bell;
     };
     using EQSettings = std::array<EQBand, eqBandCount>;
+
+    static float getBandMagnitudeDb(double sampleRate, float frequency, const EQBand& band) noexcept;
 
     void prepare(double sampleRate, int maximumBlockSize, int channels);
     void release() noexcept;
@@ -28,7 +32,8 @@ private:
     {
         float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f, a1 = 0.0f, a2 = 0.0f;
         float z1 = 0.0f, z2 = 0.0f;
-        void setPeak(float sampleRate, float frequency, float gainDb, float q) noexcept;
+        void setFilter(float sampleRate, float frequency, float gainDb, float q, EQFilterType type) noexcept;
+        float magnitudeDb(float sampleRate, float frequency) const noexcept;
         float process(float input) noexcept;
         void reset() noexcept { z1 = z2 = 0.0f; }
     };
