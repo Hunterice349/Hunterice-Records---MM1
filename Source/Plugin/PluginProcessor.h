@@ -54,6 +54,8 @@ public:
     static constexpr const char* dynamicsDepthId = "dynamics.depth";
     static constexpr const char* dynamicsPanId = "dynamics.pan";
     static constexpr const char* dynamicsShapeId = "dynamics.shape";
+    static constexpr const char* dynamicsSyncId = "dynamics.sync";
+    static constexpr const char* dynamicsDivisionId = "dynamics.division";
     double dynamicsPhase = 0.0;
 
 private:

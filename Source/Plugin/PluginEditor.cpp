@@ -176,6 +176,21 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     dynamicsShapeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         audioProcessor.parameters, MM1AudioProcessor::dynamicsShapeId, dynamicsShapeSelector);
 
+    dynamicsSyncButton.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffe6dfd0));
+    dynamicsSyncButton.setTooltip("Synchronize the Dynamics LFO to the DAW transport tempo");
+    addAndMakeVisible(dynamicsSyncButton);
+    dynamicsSyncAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, MM1AudioProcessor::dynamicsSyncId, dynamicsSyncButton);
+
+    const juce::StringArray beatDivisions {
+        "4 BARS", "2 BARS", "1 BAR", "1/2", "1/4", "1/8", "1/16", "1/8 TRIPLET", "1/8 DOTTED"
+    };
+    dynamicsDivisionSelector.addItemList(beatDivisions, 1);
+    dynamicsDivisionSelector.setTooltip("Tempo-synchronized LFO cycle length");
+    addAndMakeVisible(dynamicsDivisionSelector);
+    dynamicsDivisionAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        audioProcessor.parameters, MM1AudioProcessor::dynamicsDivisionId, dynamicsDivisionSelector);
+
     setResizable(true, true);
     setResizeLimits(1050, 1320, 1800, 1700);
     setSize(1400, 1400);
@@ -314,6 +329,8 @@ void MM1AudioProcessorEditor::resized()
 
     dynamicsEnabledButton.setBounds(36, 970, 150, 28);
     dynamicsShapeSelector.setBounds(200, 970, 150, 28);
+    dynamicsSyncButton.setBounds(365, 970, 130, 28);
+    dynamicsDivisionSelector.setBounds(505, 970, 165, 28);
     const int dynamicsWidth = 170;
     for (int i = 0; i < 3; ++i)
     {

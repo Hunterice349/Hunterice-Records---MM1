@@ -112,6 +112,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createPar
     juce::StringArray shapes { "Sine", "Triangle", "Square" };
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { dynamicsShapeId, 1 }, "Dynamics LFO Shape", shapes, 0));
+    layout.add(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID { dynamicsSyncId, 1 }, "Dynamics Host Tempo Sync", false));
+    juce::StringArray divisions {
+        "4 Bars", "2 Bars", "1 Bar", "1/2", "1/4", "1/8", "1/16", "1/8 Triplet", "1/8 Dotted"
+    };
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { dynamicsDivisionId, 1 }, "Dynamics Beat Division", divisions, 4));
 
     juce::StringArray orders {
         "EQ > COMP > LIMITER > DYNAMICS", "COMP > EQ > LIMITER > DYNAMICS",
@@ -224,6 +231,32 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const auto* dynDepth = parameters.getRawParameterValue(dynamicsDepthId);
     const auto* dynPan = parameters.getRawParameterValue(dynamicsPanId);
     const auto* dynShape = parameters.getRawParameterValue(dynamicsShapeId);
+    const auto* dynSync = parameters.getRawParameterValue(dynamicsSyncId);
+    const auto* dynDivision = parameters.getRawParameterValue(dynamicsDivisionId);
+
+    double hostBpm = 0.0;
+    double hostPpq = 0.0;
+    bool hostTempoValid = false;
+    bool hostPpqValid = false;
+    if (auto* playHead = getPlayHead())
+    {
+        const auto position = playHead->getPosition();
+        if (position.hasValue())
+        {
+            const auto bpm = position->getBpm();
+            if (bpm.hasValue() && bpm.getValue() > 0.0)
+            {
+                hostBpm = bpm.getValue();
+                hostTempoValid = true;
+                const auto ppq = position->getPpqPosition();
+                if (ppq.hasValue())
+                {
+                    hostPpq = ppq.getValue();
+                    hostPpqValid = true;
+                }
+            }
+        }
+    }
 
     auto applyLimiter = [&](juce::AudioBuffer<float>& target) noexcept
     {
@@ -272,29 +305,47 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         }
     };
 
-    auto applyDynamics = [&](juce::AudioBuffer<float>& target) noexcept
+    auto applyDynamics = [&](juce::AudioBuffer<float>& target, int blockOffset) noexcept
     {
         if (dynEnabled == nullptr || dynRate == nullptr || dynDepth == nullptr
             || dynPan == nullptr || dynShape == nullptr || dynEnabled->load() < 0.5f)
             return;
         const double sampleRate = juce::jmax(1.0, getSampleRate());
-        const double phaseStep = juce::MathConstants<double>::twoPi
-            * juce::jlimit(0.05f, 20.0f, dynRate->load()) / sampleRate;
+        const bool syncToHost = dynSync != nullptr && dynSync->load() >= 0.5f;
+        static constexpr std::array<double, 9> beatsPerCycle {
+            16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 1.0 / 3.0, 0.75
+        };
+        const int division = dynDivision != nullptr
+            ? juce::jlimit(0, 8, static_cast<int>(std::round(dynDivision->load()))) : 4;
+        const double beats = beatsPerCycle[static_cast<size_t>(division)];
+        const double rateHz = syncToHost && hostTempoValid
+            ? (hostBpm / 60.0) / beats
+            : static_cast<double>(juce::jlimit(0.05f, 20.0f, dynRate->load()));
+        const double phaseStep = juce::MathConstants<double>::twoPi * rateHz / sampleRate;
         const float depth = juce::jlimit(0.0f, 1.0f, dynDepth->load() * 0.01f);
         const float panDepth = juce::jlimit(0.0f, 1.0f, dynPan->load() * 0.01f);
         const int shape = juce::jlimit(0, 2, static_cast<int>(std::round(dynShape->load())));
+        double phase = dynamicsPhase;
+        if (syncToHost && hostTempoValid && hostPpqValid)
+        {
+            double cyclePosition = std::fmod(hostPpq + static_cast<double>(blockOffset) * hostBpm
+                / (60.0 * sampleRate), beats);
+            if (cyclePosition < 0.0)
+                cyclePosition += beats;
+            phase = (cyclePosition / beats) * juce::MathConstants<double>::twoPi;
+        }
         for (int sample = 0; sample < target.getNumSamples(); ++sample)
         {
-            const float sine = static_cast<float>(std::sin(dynamicsPhase));
+            const float sine = static_cast<float>(std::sin(phase));
             float lfo = sine;
             if (shape == 1)
                 lfo = 2.0f / juce::MathConstants<float>::pi
                     * std::asin(juce::jlimit(-1.0f, 1.0f, sine));
             else if (shape == 2)
                 lfo = sine >= 0.0f ? 1.0f : -1.0f;
-            dynamicsPhase += phaseStep;
-            if (dynamicsPhase >= juce::MathConstants<double>::twoPi)
-                dynamicsPhase -= juce::MathConstants<double>::twoPi;
+            phase += phaseStep;
+            if (phase >= juce::MathConstants<double>::twoPi)
+                phase -= juce::MathConstants<double>::twoPi;
 
             const float volumeGain = 1.0f - depth * 0.5f * (1.0f - lfo);
             if (target.getNumChannels() >= 2 && panDepth > 0.0f)
@@ -309,6 +360,7 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                 for (int channel = 0; channel < target.getNumChannels(); ++channel)
                     target.setSample(channel, sample, target.getSample(channel, sample) * volumeGain);
         }
+        dynamicsPhase = phase;
     };
 
     static constexpr std::array<std::array<int, 4>, 24> permutations {{
@@ -345,7 +397,7 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                     applyLimiter(blockView);
                     break;
                 case 3:
-                    applyDynamics(blockView);
+                    applyDynamics(blockView, offset);
                     break;
                 default:
                     break;
