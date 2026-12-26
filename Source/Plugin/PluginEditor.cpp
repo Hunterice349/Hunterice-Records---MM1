@@ -1,10 +1,53 @@
 #include "PluginEditor.h"
+#include "MM1Assets.h"
 #include <cmath>
 #include <limits>
+
+void MM1KnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
+                                                float sliderPos, float, float, juce::Slider&)
+{
+    if (!knobImage.isValid())
+        return;
+    const float diameter = static_cast<float>(juce::jmin(width, height)) * 0.92f;
+    const float left = static_cast<float>(x) + (static_cast<float>(width) - diameter) * 0.5f;
+    const float top = static_cast<float>(y) + (static_cast<float>(height) - diameter) * 0.5f;
+    constexpr float minimumAngle = juce::MathConstants<float>::pi;
+    constexpr float maximumAngle = juce::MathConstants<float>::twoPi;
+    constexpr float sourcePointerAngle = 1.955f;
+    const float targetAngle = minimumAngle + juce::jlimit(0.0f, 1.0f, sliderPos)
+        * (maximumAngle - minimumAngle);
+    const auto transform = juce::AffineTransform::translation(-knobImage.getWidth() * 0.5f,
+                                                               -knobImage.getHeight() * 0.5f)
+        .followedBy(juce::AffineTransform::scale(diameter / static_cast<float>(knobImage.getWidth())))
+        .followedBy(juce::AffineTransform::rotation(targetAngle - sourcePointerAngle,
+                                                     left + diameter * 0.5f, top + diameter * 0.5f));
+    g.drawImageTransformed(knobImage, transform, false);
+}
 
 MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     : AudioProcessorEditor(&processor), audioProcessor(processor)
 {
+    int chassisBytes = 0, knobBytes = 0;
+    const auto* chassisData = MM1Assets::getNamedResource("Корпус_MM1_png", chassisBytes);
+    const auto* knobData = MM1Assets::getNamedResource("Ручка_MM1_png", knobBytes);
+    if (chassisData != nullptr && chassisBytes > 0)
+        chassisImage = juce::ImageFileFormat::loadFrom(chassisData, static_cast<size_t>(chassisBytes));
+    if (knobData != nullptr && knobBytes > 0)
+        knobImage = juce::ImageFileFormat::loadFrom(knobData, static_cast<size_t>(knobBytes));
+    if (knobImage.isValid())
+    {
+        juce::Image::BitmapData pixels(knobImage, juce::Image::BitmapData::readWrite);
+        for (int py = 0; py < pixels.height; ++py)
+            for (int px = 0; px < pixels.width; ++px)
+            {
+                const auto colour = pixels.getPixelColour(px, py);
+                if (colour.getAlpha() > 0 && colour.getRed() > 115 && colour.getBlue() > 100
+                    && colour.getRed() > colour.getGreen() * 1.20f)
+                    pixels.setPixelColour(px, py, juce::Colour(0xffb7ff42).withAlpha(colour.getAlpha()));
+            }
+        knobLookAndFeel.setKnobImage(knobImage);
+    }
+
     titleLabel.setText("HUNTERICE RECORDS  /  MM1", juce::dontSendNotification);
     titleLabel.setJustificationType(juce::Justification::centredLeft);
     titleLabel.setFont(juce::Font(juce::FontOptions(18.0f).withStyle("Bold")));
@@ -198,7 +241,7 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     setResizeLimits(800, 450, 1600, 900);
     const int storedWidth = juce::jlimit(800, 1600, uiSettings->getIntValue("MM1EditorWidth", 1100));
     restoringStoredSize = true;
-    setSize(storedWidth, juce::roundToInt(storedWidth * 0.5625f));
+    setSize(storedWidth, juce::roundToInt(storedWidth * (672.0f / 2112.0f)));
     restoringStoredSize = false;
     lastWidth = getWidth();
     lastHeight = getHeight();
@@ -419,7 +462,7 @@ void MM1AudioProcessorEditor::updateEQPointFromMouse(juce::Point<int> position)
 
 void MM1AudioProcessorEditor::configureRotary(juce::Slider& slider, const juce::String& suffix)
 {
-    slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
+    slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);\n    slider.setRotaryParameters(juce::MathConstants<float>::pi, juce::MathConstants<float>::twoPi, true);\n    slider.setLookAndFeel(&knobLookAndFeel);
     slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 64, 18);
     slider.setTextValueSuffix(suffix);
     slider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xff48d597));
@@ -517,7 +560,7 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
 void MM1AudioProcessorEditor::resized()
 {
     int w=getWidth(), h=getHeight();
-    if(!correctingAspectRatio && std::abs(w*9-h*16)>16) { const int dw=std::abs(w-lastWidth), dh=std::abs(h-lastHeight); const int tw=juce::jlimit(800,1600,dw>=dh?w:juce::roundToInt(h*(16.0f/9.0f))); correctingAspectRatio=true; setSize(tw,juce::roundToInt(tw*0.5625f)); correctingAspectRatio=false; return; }
+    if(!correctingAspectRatio && std::abs(w*672-h*2112)>16) { const int dw=std::abs(w-lastWidth), dh=std::abs(h-lastHeight); const int tw=juce::jlimit(1000,1800,dw>=dh?w:juce::roundToInt(h*(2112.0f/672.0f))); correctingAspectRatio=true; setSize(tw,juce::roundToInt(tw*(672.0f/2112.0f))); correctingAspectRatio=false; return; }
     w=getWidth(); h=getHeight(); lastWidth=w; lastHeight=h;
     if(!restoringStoredSize){pendingSizeSave=true;lastResizeTime=juce::Time::getMillisecondCounter();}
     const float sx=float(w)/1600.0f, sy=float(h)/900.0f;
