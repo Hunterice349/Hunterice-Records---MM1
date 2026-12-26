@@ -144,12 +144,13 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     addAndMakeVisible(dynamicsEnabledButton);
     dynamicsEnabledAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         audioProcessor.parameters, MM1AudioProcessor::dynamicsEnabledId, dynamicsEnabledButton);
-    const std::array<juce::String, 3> dynamicsNames { "RATE", "VOLUME DEPTH", "PAN DEPTH" };
-    const std::array<juce::String, 3> dynamicsIds {
-        MM1AudioProcessor::dynamicsRateId, MM1AudioProcessor::dynamicsDepthId, MM1AudioProcessor::dynamicsPanId
+    const std::array<juce::String, 4> dynamicsNames { "RATE", "VOLUME DEPTH", "PAN DEPTH", "PHASE" };
+    const std::array<juce::String, 4> dynamicsIds {
+        MM1AudioProcessor::dynamicsRateId, MM1AudioProcessor::dynamicsDepthId,
+        MM1AudioProcessor::dynamicsPanId, MM1AudioProcessor::dynamicsPhaseOffsetId
     };
-    const std::array<juce::String, 3> dynamicsSuffixes { " Hz", "%", "%" };
-    for (int i = 0; i < 3; ++i)
+    const std::array<juce::String, 4> dynamicsSuffixes { " Hz", "%", "%", " deg" };
+    for (int i = 0; i < 4; ++i)
     {
         const auto index = static_cast<size_t>(i);
         dynamicsLabels[index].setText(dynamicsNames[index], juce::dontSendNotification);
@@ -283,11 +284,11 @@ void MM1AudioProcessorEditor::bindEQAttachments()
         audioProcessor.parameters, moduleId(MM1AudioProcessor::dynamicsShapeId), dynamicsShapeSelector);
     dynamicsDivisionAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         audioProcessor.parameters, moduleId(MM1AudioProcessor::dynamicsDivisionId), dynamicsDivisionSelector);
-    const std::array<juce::String, 3> dynIds {
+    const std::array<juce::String, 4> dynIds {
         MM1AudioProcessor::dynamicsRateId, MM1AudioProcessor::dynamicsDepthId,
-        MM1AudioProcessor::dynamicsPanId
+        MM1AudioProcessor::dynamicsPanId, MM1AudioProcessor::dynamicsPhaseOffsetId
     };
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 4; ++i)
         dynamicsAttachments[static_cast<size_t>(i)] =
             std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
                 audioProcessor.parameters, moduleId(dynIds[static_cast<size_t>(i)]),
@@ -393,8 +394,8 @@ void MM1AudioProcessorEditor::resized()
     compressorEnabledButton.setBounds(b(250,500,120,27)); const int cx[]={248,299,350,401,452,503,554,605};
     for(int i=0;i<8;++i){const auto k=(size_t)i;compressorLabels[k].setBounds(b(cx[i],540,48,20));compressorSliders[k].setBounds(b(cx[i],562,48,230));}
     limiterEnabledButton.setBounds(b(716,500,140,27));for(int i=0;i<3;++i){const int x=716+i*82;limiterLabels[(size_t)i].setBounds(b(x,555,78,20));limiterSliders[(size_t)i].setBounds(b(x,578,78,220));}
-    dynamicsEnabledButton.setBounds(b(1012,500,145,27));dynamicsShapeSelector.setBounds(b(1165,500,165,27));const int dx[]={1012,1120,1228};
-    for(int i=0;i<3;++i){dynamicsLabels[(size_t)i].setBounds(b(dx[i],555,100,20));dynamicsSliders[(size_t)i].setBounds(b(dx[i],578,100,180));}
+    dynamicsEnabledButton.setBounds(b(1012,500,145,27));dynamicsShapeSelector.setBounds(b(1165,500,165,27));const int dx[]={1004,1089,1174,1259};
+    for(int i=0;i<4;++i){dynamicsLabels[(size_t)i].setBounds(b(dx[i],555,78,20));dynamicsSliders[(size_t)i].setBounds(b(dx[i],578,78,180));}
     dynamicsSyncButton.setBounds(b(1012,795,132,28));dynamicsDivisionSelector.setBounds(b(1152,795,178,28));
     mixingLabel.setBounds(b(1380,510,180,22));mixingOutputGain.setBounds(b(1380,535,180,130));masteringLabel.setBounds(b(1380,690,180,22));masteringOutputGain.setBounds(b(1380,715,180,130));
 }
