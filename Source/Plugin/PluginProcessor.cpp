@@ -216,10 +216,12 @@ void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     limiterDelayBuffer.setSize(juce::jlimit(1, 2, getTotalNumOutputChannels()),
                                limiterLookaheadSamples, false, true, true);
     limiterDelayBuffer.clear();
-    limiterPeakHistory.setSize(1, limiterLookaheadSamples + 1, false, true, true);
-    limiterPeakHistory.clear();
+    limiterPeakDequeValues.assign(static_cast<size_t>(limiterLookaheadSamples + 1), 0.0f);
+    limiterPeakDequeIndices.assign(static_cast<size_t>(limiterLookaheadSamples + 1), 0);
+    limiterPeakDequeHead = 0;
+    limiterPeakDequeCount = 0;
+    limiterSamplesProcessed = 0;
     limiterDelayWritePosition = 0;
-    limiterPeakHistoryWritePosition = 0;
     setLatencySamples(limiterLookaheadSamples);
     audioEngine.prepare(safeSampleRate, maximumBlockSize, getTotalNumOutputChannels());
 }
@@ -227,10 +229,13 @@ void MM1AudioProcessor::releaseResources()
 {
     audioEngine.release();
     limiterDelayBuffer.setSize(0, 0);
-    limiterPeakHistory.setSize(0, 0);
+    limiterPeakDequeValues.clear();
+    limiterPeakDequeIndices.clear();
+    limiterPeakDequeHead = 0;
+    limiterPeakDequeCount = 0;
+    limiterSamplesProcessed = 0;
     limiterLookaheadSamples = 0;
     limiterDelayWritePosition = 0;
-    limiterPeakHistoryWritePosition = 0;
     setLatencySamples(0);
 }
 
@@ -348,14 +353,31 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             for (int channel = 0; channel < target.getNumChannels(); ++channel)
                 inputPeak = juce::jmax(inputPeak, std::abs(target.getSample(channel, sample)));
 
-            // The delayed sample is protected by the maximum peak in its complete
-            // lookahead window (the previous L samples plus the current input).
-            limiterPeakHistory.setSample(0, limiterPeakHistoryWritePosition, inputPeak);
-            float windowPeak = 0.0f;
-            for (int i = 0; i < limiterPeakHistory.getNumSamples(); ++i)
-                windowPeak = juce::jmax(windowPeak, limiterPeakHistory.getSample(0, i));
-            limiterPeakHistoryWritePosition = (limiterPeakHistoryWritePosition + 1)
-                % limiterPeakHistory.getNumSamples();
+            // Monotonic deque: keep only candidates for the maximum peak in the
+            // complete lookahead window. This changes per-sample work from O(L) to
+            // amortized O(1), without allocating in the audio callback.
+            const auto currentIndex = limiterSamplesProcessed++;
+            const int dequeCapacity = static_cast<int>(limiterPeakDequeValues.size());
+            while (limiterPeakDequeCount > 0)
+            {
+                const auto oldestIndex = limiterPeakDequeIndices[static_cast<size_t>(limiterPeakDequeHead)];
+                if (oldestIndex + static_cast<std::uint64_t>(delayLength) >= currentIndex)
+                    break;
+                limiterPeakDequeHead = (limiterPeakDequeHead + 1) % dequeCapacity;
+                --limiterPeakDequeCount;
+            }
+            while (limiterPeakDequeCount > 0)
+            {
+                const int back = (limiterPeakDequeHead + limiterPeakDequeCount - 1) % dequeCapacity;
+                if (limiterPeakDequeValues[static_cast<size_t>(back)] > inputPeak)
+                    break;
+                --limiterPeakDequeCount;
+            }
+            const int tail = (limiterPeakDequeHead + limiterPeakDequeCount) % dequeCapacity;
+            limiterPeakDequeValues[static_cast<size_t>(tail)] = inputPeak;
+            limiterPeakDequeIndices[static_cast<size_t>(tail)] = currentIndex;
+            ++limiterPeakDequeCount;
+            const float windowPeak = limiterPeakDequeValues[static_cast<size_t>(limiterPeakDequeHead)];
 
             if (active)
             {
