@@ -32,6 +32,14 @@ juce_add_plugin(MM1
     FORMATS VST3
 )
 
+juce_add_binary_data(MM1Assets
+    SOURCES
+        "Assets/Корпус MM1/Корпус MM1.png"
+        "Assets/Ручка MM1/Ручка MM1.png"
+    HEADER_NAME MM1Assets.h
+    NAMESPACE MM1Assets
+)
+
 juce_generate_juce_header(MM1)
 
 target_sources(MM1
@@ -53,6 +61,7 @@ target_compile_definitions(MM1
 
 target_link_libraries(MM1
     PRIVATE
+        MM1Assets
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC
