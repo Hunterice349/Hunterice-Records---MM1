@@ -33,16 +33,25 @@ void MM1AudioEngine::Biquad::setFilter(float sampleRate, float frequency, float 
             bb0 = (1.0f + cosine) * 0.5f;
             bb1 = -(1.0f + cosine);
             bb2 = (1.0f + cosine) * 0.5f;
+            aa0 = 1.0f + alpha;
+            aa1 = -2.0f * cosine;
+            aa2 = 1.0f - alpha;
             break;
         case EQFilterType::highCut: // Low-pass response
             bb0 = (1.0f - cosine) * 0.5f;
             bb1 = 1.0f - cosine;
             bb2 = (1.0f - cosine) * 0.5f;
+            aa0 = 1.0f + alpha;
+            aa1 = -2.0f * cosine;
+            aa2 = 1.0f - alpha;
             break;
         case EQFilterType::notch:
             bb0 = 1.0f;
             bb1 = -2.0f * cosine;
             bb2 = 1.0f;
+            aa0 = 1.0f + alpha;
+            aa1 = -2.0f * cosine;
+            aa2 = 1.0f - alpha;
             break;
         case EQFilterType::lowShelf:
         case EQFilterType::highShelf:
