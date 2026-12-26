@@ -50,6 +50,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createPar
             juce::NormalisableRange<float> { 0.1f, 18.0f, 0.001f, 0.35f }, 1.0f));
         layout.add(std::make_unique<juce::AudioParameterChoice>(
             juce::ParameterID { eqTypeId(band), 1 }, "Filter Type" + suffix, filterTypes, 0));
+        layout.add(std::make_unique<juce::AudioParameterBool>(
+            juce::ParameterID { eqBandEnabledId(band), 1 }, "Band Enabled" + suffix, true));
     }
     // Independent EQ parameter sets for Mixing and Mastering.
     for (int chain = 0; chain < 2; ++chain)
@@ -77,6 +79,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createPar
                 juce::NormalisableRange<float> { 0.1f, 18.0f, 0.001f, 0.35f }, 1.0f));
             layout.add(std::make_unique<juce::AudioParameterChoice>(
                 juce::ParameterID { prefix + eqTypeId(band), 1 }, "Filter Type" + suffix, filterTypes, 0));
+            layout.add(std::make_unique<juce::AudioParameterBool>(
+                juce::ParameterID { prefix + eqBandEnabledId(band), 1 }, "Band Enabled" + suffix, true));
         }
     }
 
@@ -297,11 +301,12 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         const auto* gain = parameters.getRawParameterValue(chainEQId(selectedMode, eqGainId(band)));
         const auto* q = parameters.getRawParameterValue(chainEQId(selectedMode, eqQId(band)));
         const auto* type = parameters.getRawParameterValue(chainEQId(selectedMode, eqTypeId(band)));
-        if (frequency == nullptr || gain == nullptr || q == nullptr || type == nullptr) return;
+        const auto* bandEnabled = parameters.getRawParameterValue(chainEQId(selectedMode, eqBandEnabledId(band)));
+        if (frequency == nullptr || gain == nullptr || q == nullptr || type == nullptr || bandEnabled == nullptr) return;
         const int typeIndex = juce::jlimit(0, 5, static_cast<int>(std::round(type->load())));
         eqSettings[static_cast<size_t>(band)] = {
             frequency->load(), gain->load(), q->load(),
-            static_cast<MM1AudioEngine::EQFilterType>(typeIndex)
+            static_cast<MM1AudioEngine::EQFilterType>(typeIndex), bandEnabled->load() >= 0.5f
         };
     }
     const auto mode = modeValue->load() >= 0.5f ? MM1AudioEngine::Mode::mastering : MM1AudioEngine::Mode::mixing;
@@ -593,7 +598,7 @@ void MM1AudioProcessor::setStateInformation(const void* data, int sizeInBytes)
         for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
         {
             migrate(eqFrequencyId(band)); migrate(eqGainId(band));
-            migrate(eqQId(band)); migrate(eqTypeId(band));
+            migrate(eqQId(band)); migrate(eqTypeId(band)); migrate(eqBandEnabledId(band));
         }
     }
 }
