@@ -6,7 +6,7 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
 {
     titleLabel.setText("HUNTERICE RECORDS  /  MM1  —  MASTERING / MIXING STUDIO", juce::dontSendNotification);
     titleLabel.setJustificationType(juce::Justification::centredLeft);
-    titleLabel.setFont(juce::Font(juce::FontOptions(22.0f).withStyle("Bold")));
+    titleLabel.setFont(juce::Font(juce::FontOptions(18.0f).withStyle("Bold")));
     titleLabel.setColour(juce::Label::textColourId, juce::Colour(0xffe6dfd0));
     addAndMakeVisible(titleLabel);
 
@@ -23,7 +23,7 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     eqMixSlider.setRange(0.0, 100.0, 0.1);
     eqMixLabel.setText("EQ MIX", juce::dontSendNotification);
     eqMixLabel.setJustificationType(juce::Justification::centred);
-    eqMixLabel.setColour(juce::Label::textColourId, juce::Colour(0xffc7bda9));
+    eqMixLabel.setColour(juce::Label::textColourId, juce::Colour(0xffa8c8b4));
     addAndMakeVisible(eqMixLabel);
 
     const juce::StringArray filterNames { "Bell", "Low Shelf", "High Shelf", "Low Cut", "High Cut", "Notch" };
@@ -32,7 +32,7 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
         const auto index = static_cast<size_t>(band);
         bandLabels[index].setText("BAND " + juce::String(band + 1), juce::dontSendNotification);
         bandLabels[index].setJustificationType(juce::Justification::centred);
-        bandLabels[index].setColour(juce::Label::textColourId, juce::Colour(0xffb99a65));
+        bandLabels[index].setColour(juce::Label::textColourId, juce::Colour(0xff48d597));
         addAndMakeVisible(bandLabels[index]);
 
         filterSelectors[index].addItemList(filterNames, 1);
@@ -62,7 +62,7 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     for (auto* label : { &mixingLabel, &masteringLabel })
     {
         label->setJustificationType(juce::Justification::centred);
-        label->setColour(juce::Label::textColourId, juce::Colour(0xffc7bda9));
+        label->setColour(juce::Label::textColourId, juce::Colour(0xffa8c8b4));
         addAndMakeVisible(*label);
     }
     mixingGainAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
@@ -111,7 +111,7 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
         const auto index = static_cast<size_t>(i);
         compressorLabels[index].setText(compressorNames[index], juce::dontSendNotification);
         compressorLabels[index].setJustificationType(juce::Justification::centred);
-        compressorLabels[index].setColour(juce::Label::textColourId, juce::Colour(0xffb99a65));
+        compressorLabels[index].setColour(juce::Label::textColourId, juce::Colour(0xff48d597));
         addAndMakeVisible(compressorLabels[index]);
         configureRotary(compressorSliders[index], compressorSuffixes[index]);
         compressorSliders[index].setTooltip(compressorNames[index]);
@@ -133,7 +133,7 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
         const auto index = static_cast<size_t>(i);
         limiterLabels[index].setText(limiterNames[index], juce::dontSendNotification);
         limiterLabels[index].setJustificationType(juce::Justification::centred);
-        limiterLabels[index].setColour(juce::Label::textColourId, juce::Colour(0xffb99a65));
+        limiterLabels[index].setColour(juce::Label::textColourId, juce::Colour(0xff48d597));
         addAndMakeVisible(limiterLabels[index]);
         configureRotary(limiterSliders[index], limiterSuffixes[index]);
         limiterAttachments[index] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
@@ -154,7 +154,7 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
         const auto index = static_cast<size_t>(i);
         dynamicsLabels[index].setText(dynamicsNames[index], juce::dontSendNotification);
         dynamicsLabels[index].setJustificationType(juce::Justification::centred);
-        dynamicsLabels[index].setColour(juce::Label::textColourId, juce::Colour(0xffb99a65));
+        dynamicsLabels[index].setColour(juce::Label::textColourId, juce::Colour(0xff48d597));
         addAndMakeVisible(dynamicsLabels[index]);
         configureRotary(dynamicsSliders[index], dynamicsSuffixes[index]);
         dynamicsAttachments[index] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
@@ -182,9 +182,20 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     dynamicsDivisionAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         audioProcessor.parameters, MM1AudioProcessor::dynamicsDivisionId, dynamicsDivisionSelector);
 
+    juce::PropertiesFile::Options settingsOptions;
+    settingsOptions.applicationName = "HuntericeRecords";
+    settingsOptions.filenameSuffix = "settings";
+    settingsOptions.folderName = "HuntericeRecords";
+    settingsOptions.osxLibrarySubFolder = "Application Support";
+    uiSettings = std::make_unique<juce::PropertiesFile>(settingsOptions);
     setResizable(true, true);
-    setResizeLimits(1050, 1320, 1800, 1700);
-    setSize(1400, 1400);
+    setResizeLimits(840, 840, 1400, 1400);
+    const int storedWidth = juce::jlimit(840, 1400, uiSettings->getIntValue("MM1EditorWidth", 1120));
+    restoringStoredSize = true;
+    setSize(storedWidth, storedWidth);
+    restoringStoredSize = false;
+    lastWidth = getWidth();
+    lastHeight = getHeight();
     bindEQAttachments();
     startTimerHz(30);
 }
@@ -194,6 +205,13 @@ void MM1AudioProcessorEditor::timerCallback()
     const auto* mode = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::modeParameterId);
     const int selected = mode != nullptr && mode->load() >= 0.5f ? 1 : 0;
     if (selected != boundEQMode) bindEQAttachments();
+    if (pendingSizeSave && uiSettings != nullptr
+        && static_cast<uint32>(juce::Time::getMillisecondCounter() - lastResizeTime) >= 500u)
+    {
+        uiSettings->setValue("MM1EditorWidth", getWidth());
+        uiSettings->saveIfNeeded();
+        pendingSizeSave = false;
+    }
     repaint();
 }
 
@@ -289,7 +307,7 @@ void MM1AudioProcessorEditor::configureRotary(juce::Slider& slider, const juce::
     slider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
     slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 64, 18);
     slider.setTextValueSuffix(suffix);
-    slider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xffb99a65));
+    slider.setColour(juce::Slider::rotarySliderFillColourId, juce::Colour(0xff48d597));
     slider.setColour(juce::Slider::thumbColourId, juce::Colour(0xffeee5d5));
     slider.setColour(juce::Slider::textBoxTextColourId, juce::Colour(0xffeee5d5));
     slider.setColour(juce::Slider::textBoxBackgroundColourId, juce::Colour(0xff202326));
@@ -302,10 +320,10 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
     auto panel = getLocalBounds().reduced(18).toFloat();
     g.setColour(juce::Colour(0xff252a2d));
     g.fillRoundedRectangle(panel, 10.0f);
-    g.setColour(juce::Colour(0xff8e744d));
+    g.setColour(juce::Colour(0xff26764f));
     g.drawRoundedRectangle(panel, 10.0f, 1.5f);
 
-    g.setColour(juce::Colour(0xffb99a65));
+    g.setColour(juce::Colour(0xff48d597));
     g.drawLine(36.0f, 78.0f, static_cast<float>(getWidth() - 36), 78.0f, 1.0f);
 
     auto graph = juce::Rectangle<float>(42.0f, 125.0f, static_cast<float>(getWidth() - 84), 205.0f);
@@ -362,7 +380,7 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
         const float px = graph.getX() + 8.0f + static_cast<float>(x);
         if (x == 0) response.startNewSubPath(px, y); else response.lineTo(px, y);
     }
-    g.setColour(active ? juce::Colour(0xffd5b477) : juce::Colour(0xff697477));
+    g.setColour(active ? juce::Colour(0xff5fe0a2) : juce::Colour(0xff697477));
     g.strokePath(response, juce::PathStrokeType(2.2f));
 
     g.setColour(juce::Colour(0xff8e9699));
@@ -374,63 +392,78 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
 
 void MM1AudioProcessorEditor::resized()
 {
-    const int width = getWidth();
-    titleLabel.setBounds(36, 28, width - 72, 38);
-
-    modeSelector.setBounds(36, 78, 180, 30);
-    eqEnabledButton.setBounds(228, 78, 110, 30);
-    eqMixLabel.setBounds(350, 78, 72, 30);
-    eqMixSlider.setBounds(425, 70, 125, 48);
-
-    const int cardWidth = (width - 72) / MM1AudioEngine::eqBandCount;
+    int w = getWidth();
+    int h = getHeight();
+    if (!correctingAspectRatio && w != h)
+    {
+        const int dw = std::abs(w - lastWidth);
+        const int dh = std::abs(h - lastHeight);
+        const int target = juce::jlimit(840, 1400, dw >= dh ? w : h);
+        correctingAspectRatio = true;
+        setSize(target, target);
+        correctingAspectRatio = false;
+        return;
+    }
+    w = getWidth();
+    lastWidth = w;
+    lastHeight = getHeight();
+    if (!restoringStoredSize)
+    {
+        pendingSizeSave = true;
+        lastResizeTime = juce::Time::getMillisecondCounter();
+    }
+    const float scale = static_cast<float>(w) / 1400.0f;
+    const auto p = [scale](int v) { return juce::roundToInt(static_cast<float>(v) * scale); };
+    const auto b = [&p](int x, int y, int width, int height)
+    {
+        return juce::Rectangle<int>(p(x), p(y), juce::jmax(1, p(width)), juce::jmax(1, p(height)));
+    };
+    titleLabel.setBounds(b(36, 28, 1328, 38));
+    titleLabel.setFont(juce::Font(juce::FontOptions(18.0f * scale).withStyle("Bold")));
+    modeSelector.setBounds(b(36, 78, 180, 30));
+    eqEnabledButton.setBounds(b(228, 78, 110, 30));
+    eqMixLabel.setBounds(b(350, 78, 72, 30));
+    eqMixSlider.setBounds(b(425, 70, 125, 48));
+    const int cardWidth = (1400 - 72) / MM1AudioEngine::eqBandCount;
     for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
     {
-        const auto index = static_cast<size_t>(band);
-        auto cardX = 36 + band * cardWidth;
-        bandLabels[index].setBounds(cardX + 3, 345, cardWidth - 6, 22);
-        filterSelectors[index].setBounds(cardX + 3, 370, cardWidth - 6, 27);
-        const int controlWidth = (cardWidth - 12) / 3;
+        const auto i = static_cast<size_t>(band);
+        const int x = 36 + band * cardWidth;
+        bandLabels[i].setBounds(b(x + 3, 345, cardWidth - 6, 22));
+        filterSelectors[i].setBounds(b(x + 3, 370, cardWidth - 6, 27));
+        const int cw = (cardWidth - 12) / 3;
         for (int control = 0; control < 3; ++control)
-            eqSliders[index][static_cast<size_t>(control)].setBounds(
-                cardX + 3 + control * controlWidth, 402, controlWidth, 142);
+            eqSliders[i][static_cast<size_t>(control)].setBounds(b(x + 3 + control * cw, 402, cw, 142));
     }
-
-    compressorEnabledButton.setBounds(36, 565, 125, 28);
-    moduleOrderSelector.setBounds(175, 565, 300, 28);
-    const int compWidth = (width - 72) / 7;
+    compressorEnabledButton.setBounds(b(36, 565, 125, 28));
+    moduleOrderSelector.setBounds(b(175, 565, 300, 28));
+    const int compWidth = (1400 - 72) / 7;
     for (int i = 0; i < 7; ++i)
     {
         const auto index = static_cast<size_t>(i);
         const int x = 36 + i * compWidth;
-        compressorLabels[index].setBounds(x + 2, 602, compWidth - 4, 22);
-        compressorSliders[index].setBounds(x + 2, 626, compWidth - 4, 145);
+        compressorLabels[index].setBounds(b(x + 2, 602, compWidth - 4, 22));
+        compressorSliders[index].setBounds(b(x + 2, 626, compWidth - 4, 145));
     }
-
-    limiterEnabledButton.setBounds(36, 790, 145, 28);
-    const int limiterWidth = 150;
+    limiterEnabledButton.setBounds(b(36, 790, 145, 28));
     for (int i = 0; i < 3; ++i)
     {
-        const auto index = static_cast<size_t>(i);
-        const int x = 195 + i * (limiterWidth + 12);
-        limiterLabels[index].setBounds(x, 820, limiterWidth, 22);
-        limiterSliders[index].setBounds(x, 844, limiterWidth, 112);
+        const int x = 195 + i * 162;
+        limiterLabels[static_cast<size_t>(i)].setBounds(b(x, 820, 150, 22));
+        limiterSliders[static_cast<size_t>(i)].setBounds(b(x, 844, 150, 112));
     }
-
-    dynamicsEnabledButton.setBounds(36, 970, 150, 28);
-    dynamicsShapeSelector.setBounds(200, 970, 150, 28);
-    dynamicsSyncButton.setBounds(365, 970, 130, 28);
-    dynamicsDivisionSelector.setBounds(505, 970, 165, 28);
-    const int dynamicsWidth = 170;
+    dynamicsEnabledButton.setBounds(b(36, 970, 150, 28));
+    dynamicsShapeSelector.setBounds(b(200, 970, 150, 28));
+    dynamicsSyncButton.setBounds(b(365, 970, 130, 28));
+    dynamicsDivisionSelector.setBounds(b(505, 970, 165, 28));
     for (int i = 0; i < 3; ++i)
     {
-        const auto index = static_cast<size_t>(i);
-        const int x = 365 + i * (dynamicsWidth + 12);
-        dynamicsLabels[index].setBounds(x, 1004, dynamicsWidth, 22);
-        dynamicsSliders[index].setBounds(x, 1028, dynamicsWidth, 112);
+        const int x = 365 + i * 182;
+        dynamicsLabels[static_cast<size_t>(i)].setBounds(b(x, 1004, 170, 22));
+        dynamicsSliders[static_cast<size_t>(i)].setBounds(b(x, 1028, 170, 112));
     }
-
-    mixingLabel.setBounds(36, 1160, 190, 22);
-    mixingOutputGain.setBounds(36, 1182, 190, 100);
-    masteringLabel.setBounds(250, 1160, 190, 22);
-    masteringOutputGain.setBounds(250, 1182, 190, 100);
+    mixingLabel.setBounds(b(36, 1160, 190, 22));
+    mixingOutputGain.setBounds(b(36, 1182, 190, 100));
+    masteringLabel.setBounds(b(250, 1160, 190, 22));
+    masteringOutputGain.setBounds(b(250, 1182, 190, 100));
 }

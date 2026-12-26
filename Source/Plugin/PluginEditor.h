@@ -17,6 +17,12 @@ private:
     void configureRotary(juce::Slider& slider, const juce::String& suffix);
     MM1AudioProcessor& audioProcessor;
     int boundEQMode = -1;
+    std::unique_ptr<juce::PropertiesFile> uiSettings;
+    bool correctingAspectRatio = false;
+    bool pendingSizeSave = false;
+    bool restoringStoredSize = false;
+    uint32 lastResizeTime = 0;
+    int lastWidth = 1120, lastHeight = 1120;
     juce::ComboBox modeSelector;
     juce::Slider mixingOutputGain, masteringOutputGain, eqMixSlider;
     juce::ToggleButton eqEnabledButton { "EQ ON" };
