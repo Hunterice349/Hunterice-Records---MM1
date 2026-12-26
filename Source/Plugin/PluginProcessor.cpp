@@ -222,9 +222,11 @@ void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     dynamicsDepthSmoother.reset(safeSampleRate, 0.02);
     dynamicsPanSmoother.reset(safeSampleRate, 0.02);
     dynamicsPhaseOffsetSmoother.reset(safeSampleRate, 0.02);
+    dynamicsEnableSmoother.reset(safeSampleRate, 0.02);
     dynamicsDepthSmoother.setCurrentAndTargetValue(0.0f);
     dynamicsPanSmoother.setCurrentAndTargetValue(0.0f);
     dynamicsPhaseOffsetSmoother.setCurrentAndTargetValue(0.0f);
+    dynamicsEnableSmoother.setCurrentAndTargetValue(0.0f);
     limiterLookaheadSamples = juce::jmax(1, static_cast<int>(std::round(safeSampleRate * 0.001)));
     limiterDelayBuffer.setSize(juce::jlimit(1, 2, getTotalNumOutputChannels()),
                                limiterLookaheadSamples, false, true, true);
@@ -424,8 +426,7 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
     auto applyDynamics = [&](juce::AudioBuffer<float>& target, int blockOffset) noexcept
     {
-        if (dynEnabled == nullptr || dynRate == nullptr || dynDepth == nullptr
-            || dynPan == nullptr || dynShape == nullptr || dynEnabled->load() < 0.5f)
+        if (dynRate == nullptr || dynDepth == nullptr || dynPan == nullptr || dynShape == nullptr)
             return;
         const double sampleRate = juce::jmax(1.0, getSampleRate());
         const bool syncToHost = dynSync != nullptr && dynSync->load() >= 0.5f;
@@ -466,24 +467,35 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 
             const float depth = dynamicsDepthSmoother.getNextValue();
             const float panDepth = dynamicsPanSmoother.getNextValue();
+            const float enableBlend = dynamicsEnableSmoother.getNextValue();
             const float volumeGain = 1.0f - depth * 0.5f * (1.0f - lfo);
             if (target.getNumChannels() >= 2 && panDepth > 0.0f)
             {
                 const float pan = lfo * panDepth;
-                // Treat the incoming stereo signal as a stereo balance control:
-                // attenuate the opposite side without boosting either channel.
+                // Stereo balance attenuates only the opposite side; it never boosts.
                 const float leftGain = std::sqrt(1.0f - juce::jmax(0.0f, pan));
                 const float rightGain = std::sqrt(1.0f + juce::jmin(0.0f, pan));
-                target.setSample(0, sample, target.getSample(0, sample) * volumeGain * leftGain);
-                target.setSample(1, sample, target.getSample(1, sample) * volumeGain * rightGain);
+                const float dryLeft = target.getSample(0, sample);
+                const float dryRight = target.getSample(1, sample);
+                const float wetLeft = dryLeft * volumeGain * leftGain;
+                const float wetRight = dryRight * volumeGain * rightGain;
+                target.setSample(0, sample, dryLeft + (wetLeft - dryLeft) * enableBlend);
+                target.setSample(1, sample, dryRight + (wetRight - dryRight) * enableBlend);
             }
             else
+            {
                 for (int channel = 0; channel < target.getNumChannels(); ++channel)
-                    target.setSample(channel, sample, target.getSample(channel, sample) * volumeGain);
+                {
+                    const float dry = target.getSample(channel, sample);
+                    const float wet = dry * volumeGain;
+                    target.setSample(channel, sample, dry + (wet - dry) * enableBlend);
+                }
+            }
         }
         dynamicsPhase = phase;
     };
 
+    dynamicsEnableSmoother.setTargetValue(dynEnabled != nullptr && dynEnabled->load() >= 0.5f ? 1.0f : 0.0f);
     dynamicsDepthSmoother.setTargetValue(dynDepth != nullptr
         ? juce::jlimit(0.0f, 1.0f, dynDepth->load() * 0.01f) : 0.0f);
     dynamicsPanSmoother.setTargetValue(dynPan != nullptr
