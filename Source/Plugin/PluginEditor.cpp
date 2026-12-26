@@ -585,17 +585,22 @@ void MM1AudioProcessorEditor::resized()
     };
 
     // Numeric value boxes scale with the panel, but never become microscopic.
-    const int valueWidth = juce::jmax(42, juce::roundToInt(68.0f * scale));
+    const int valueWidth = juce::jmax(32, juce::roundToInt(68.0f * scale));
+    const int eqValueWidth = juce::jmax(20, juce::roundToInt(45.0f * scale));
     const int valueHeight = juce::jmax(13, juce::roundToInt(18.0f * scale));
     const auto setValueBox = [valueWidth, valueHeight](juce::Slider& slider)
     {
         slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, valueWidth, valueHeight);
     };
+    const auto setEQValueBox = [eqValueWidth, valueHeight](juce::Slider& slider)
+    {
+        slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, eqValueWidth, valueHeight);
+    };
     setValueBox(eqMixSlider);
     setValueBox(mixingOutputGain);
     setValueBox(masteringOutputGain);
     for (auto& row : eqSliders)
-        for (auto& slider : row) setValueBox(slider);
+        for (auto& slider : row) setEQValueBox(slider);
     for (auto& slider : compressorSliders) setValueBox(slider);
     for (auto& slider : limiterSliders) setValueBox(slider);
     for (auto& slider : dynamicsSliders) setValueBox(slider);
