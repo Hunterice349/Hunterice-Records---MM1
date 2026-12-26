@@ -208,7 +208,6 @@ void MM1AudioEngine::Chain::processCompressor(juce::AudioBuffer<float>& buffer,
                                                const CompressorSettings& settings,
                                                double sampleRate) noexcept
 {
-    float blockMaximumReductionDb = 0.0f;
     const int samples = buffer.getNumSamples();
     const int numChannels = juce::jmin(buffer.getNumChannels(), channels);
     if (samples <= 0 || numChannels <= 0) return;
@@ -314,6 +313,7 @@ void MM1AudioEngine::Chain::reset() noexcept
     compKnee.setCurrentAndTargetValue(6.0f); compMakeup.setCurrentAndTargetValue(0.0f);
     compMix.setCurrentAndTargetValue(1.0f);
     compressorEnvelopeDb = -120.0f;
+    gainReductionMeterDb.store(0.0f, std::memory_order_relaxed);
     for (auto& band : filters)
         for (auto& filter : band)
             filter.reset();
@@ -381,13 +381,7 @@ float MM1AudioEngine::getCompressorGainReductionDb(Mode mode) const noexcept
     return chain.gainReductionMeterDb.load(std::memory_order_relaxed);
 }
 
-void MM1AudioEngine::applyOutputGain(juce::AudioBuffer<float>& buffer, Mode mode,float MM1AudioEngine::getCompressorGainReductionDb(Mode mode) const noexcept
-{
-    const auto& chain = mode == Mode::mastering ? masteringChain : mixingChain;
-    return chain.gainReductionMeterDb.load(std::memory_order_relaxed);
-}
-
-
+void MM1AudioEngine::applyOutputGain(juce::AudioBuffer<float>& buffer, Mode mode,
                                      float mixingOutputDb, float masteringOutputDb) noexcept
 {
     if (!isPrepared || buffer.getNumChannels() > preparedChannels) return;
