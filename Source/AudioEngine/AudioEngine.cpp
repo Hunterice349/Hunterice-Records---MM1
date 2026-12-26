@@ -152,6 +152,8 @@ void MM1AudioEngine::Chain::prepare(double sampleRate, int maxBlock, int numChan
         gainDb[band].setCurrentAndTargetValue(defaults[static_cast<size_t>(band)].gainDb);
         q[band].reset(sr, 0.02);
         q[band].setCurrentAndTargetValue(defaults[static_cast<size_t>(band)].q);
+        bandEnabled[band].reset(sr, 0.02);
+        bandEnabled[band].setCurrentAndTargetValue(defaults[static_cast<size_t>(band)].enabled ? 1.0f : 0.0f);
         for (int channel = 0; channel < 2; ++channel)
         {
             auto& filter = filters[static_cast<size_t>(band)][static_cast<size_t>(channel)];
@@ -171,6 +173,9 @@ void MM1AudioEngine::Chain::processEq(juce::AudioBuffer<float>& buffer, bool ena
     eqMix.setTargetValue(enabled ? juce::jlimit(0.0f, 1.0f, mix) : 0.0f);
     for (int channel = 0; channel < numChannels; ++channel)
         dryBuffer.copyFrom(channel, 0, buffer, channel, 0, samples);
+
+    for (int band = 0; band < eqBandCount; ++band)
+        bandEnabled[static_cast<size_t>(band)].setTargetValue(settings[static_cast<size_t>(band)].enabled ? 1.0f : 0.0f);
 
     constexpr int updateInterval = 16;
     for (int start = 0; start < samples; start += updateInterval)
@@ -193,13 +198,20 @@ void MM1AudioEngine::Chain::processEq(juce::AudioBuffer<float>& buffer, bool ena
         for (int i = start; i < start + count; ++i)
         {
             const float blend = eqMix.getNextValue();
+            std::array<float, eqBandCount> bandBlends {};
+            for (int band = 0; band < eqBandCount; ++band)
+                bandBlends[static_cast<size_t>(band)] = bandEnabled[static_cast<size_t>(band)].getNextValue();
             for (int channel = 0; channel < numChannels; ++channel)
             {
                 auto* data = buffer.getWritePointer(channel);
                 const float dry = dryBuffer.getSample(channel, i);
                 float wet = data[i];
                 for (int band = 0; band < eqBandCount; ++band)
-                    wet = filters[static_cast<size_t>(band)][static_cast<size_t>(channel)].process(wet);
+                {
+                    const auto index = static_cast<size_t>(band);
+                    const float filtered = filters[index][static_cast<size_t>(channel)].process(wet);
+                    wet += (filtered - wet) * bandBlends[index];
+                }
                 data[i] = dry + (wet - dry) * blend;
             }
         }
@@ -320,6 +332,7 @@ void MM1AudioEngine::Chain::reset() noexcept
 {
     outputGain.setCurrentAndTargetValue(1.0f);
     eqMix.setCurrentAndTargetValue(1.0f);
+    for (auto& enabled : bandEnabled) enabled.setCurrentAndTargetValue(1.0f);
     compThreshold.setCurrentAndTargetValue(-18.0f); compRatio.setCurrentAndTargetValue(3.0f);
     compAttack.setCurrentAndTargetValue(10.0f); compRelease.setCurrentAndTargetValue(100.0f);
     compKnee.setCurrentAndTargetValue(6.0f); compMakeup.setCurrentAndTargetValue(0.0f);
