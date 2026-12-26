@@ -40,7 +40,7 @@ private:
     std::array<juce::Label, 3> limiterLabels;
     juce::ToggleButton dynamicsEnabledButton { "DYNAMICS ON" };
     std::array<juce::Slider, 4> dynamicsSliders;
-    std::array<juce::Label, 3> dynamicsLabels;
+    std::array<juce::Label, 4> dynamicsLabels;
     juce::ComboBox dynamicsShapeSelector, dynamicsDivisionSelector;
     juce::ToggleButton dynamicsSyncButton { "HOST SYNC" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
