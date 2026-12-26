@@ -11,6 +11,7 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     addAndMakeVisible(titleLabel);
 
     instrumentCategorySelector.addItemList({ "BASS", "GUITAR", "SYNTH", "DRUMS", "VOCALS", "KEYS" }, 1);
+    instrumentCategorySelector.setSelectedId(1, juce::dontSendNotification);
     instrumentCategorySelector.setTooltip("Choose the source instrument category");
     instrumentCategorySelector.onChange = [this] { updateQuickPresetList(); };
     addAndMakeVisible(instrumentCategorySelector);
