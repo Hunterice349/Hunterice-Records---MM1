@@ -189,10 +189,10 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     settingsOptions.osxLibrarySubFolder = "Application Support";
     uiSettings = std::make_unique<juce::PropertiesFile>(settingsOptions);
     setResizable(true, true);
-    setResizeLimits(720, 720, 1400, 1400);
-    const int storedWidth = juce::jlimit(720, 900, uiSettings->getIntValue("MM1EditorWidth", 760));
+    setResizeLimits(960, 540, 1600, 900);
+    const int storedWidth = juce::jlimit(960, 1600, uiSettings->getIntValue("MM1EditorWidth", 1200));
     restoringStoredSize = true;
-    setSize(storedWidth, storedWidth);
+    setSize(storedWidth, juce::roundToInt(storedWidth * 0.5625f));
     restoringStoredSize = false;
     lastWidth = getWidth();
     lastHeight = getHeight();
@@ -422,13 +422,13 @@ void MM1AudioProcessorEditor::resized()
 {
     int w = getWidth();
     int h = getHeight();
-    if (!correctingAspectRatio && w != h)
+    if (!correctingAspectRatio && std::abs(w * 9 - h * 16) > 16)
     {
         const int dw = std::abs(w - lastWidth);
         const int dh = std::abs(h - lastHeight);
-        const int target = juce::jlimit(720, 1400, dw >= dh ? w : h);
+        const int targetWidth = juce::jlimit(960, 1600, dw >= dh ? w : juce::roundToInt(h * (16.0f / 9.0f)));
         correctingAspectRatio = true;
-        setSize(target, target);
+        setSize(targetWidth, juce::roundToInt(targetWidth * 0.5625f));
         correctingAspectRatio = false;
         return;
     }
