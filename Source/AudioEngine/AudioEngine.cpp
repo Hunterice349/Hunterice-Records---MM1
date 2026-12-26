@@ -85,18 +85,18 @@ void MM1AudioEngine::Chain::process(juce::AudioBuffer<float>& buffer, float outp
                     static_cast<float>(sampleRate), f, g, bandwidth);
         }
 
-        for (int channel = 0; channel < numChannels; ++channel)
+        for (int i = start; i < start + count; ++i)
         {
-            auto* data = buffer.getWritePointer(channel);
-            const auto* dry = dryBuffer.getReadPointer(channel);
-            for (int i = start; i < start + count; ++i)
+            const float blend = eqMix.getNextValue();
+            const float gain = outputGain.getNextValue();
+            for (int channel = 0; channel < numChannels; ++channel)
             {
+                auto* data = buffer.getWritePointer(channel);
+                const float dry = dryBuffer.getSample(channel, i);
                 float wet = data[i];
                 for (int band = 0; band < eqBandCount; ++band)
                     wet = filters[static_cast<size_t>(band)][static_cast<size_t>(channel)].process(wet);
-                const float blend = eqMix.getNextValue();
-                const float output = dry[i] + (wet - dry[i]) * blend;
-                data[i] = output * outputGain.getNextValue();
+                data[i] = (dry + (wet - dry) * blend) * gain;
             }
         }
     }

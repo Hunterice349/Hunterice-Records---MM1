@@ -173,10 +173,11 @@ void MM1AudioProcessorEditor::resized()
     {
         auto card = area.removeFromLeft(cardWidth).reduced(3, 0);
         bandLabels[static_cast<size_t>(band)].setBounds(card.removeFromTop(24));
-        const int controlWidth = card.getWidth() / 3;
+        auto controls = card.removeFromTop(150);
+        const int controlWidth = controls.getWidth() / 3;
         for (int control = 0; control < 3; ++control)
             eqSliders[static_cast<size_t>(band)][static_cast<size_t>(control)].setBounds(
-                card.removeFromLeft(controlWidth).withTrimmedTop(12));
+                controls.removeFromLeft(controlWidth).reduced(1, 2));
     }
     area.removeFromTop(8);
     const int bottomWidth = area.getWidth() / 2;
