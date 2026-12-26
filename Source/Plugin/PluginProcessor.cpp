@@ -151,10 +151,6 @@ void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     limiterDelayBuffer.setSize(juce::jlimit(1, 2, getTotalNumOutputChannels()),
                                limiterLookaheadSamples, false, true, true);
     limiterDelayBuffer.clear();
-    limiterGainDelayBuffer.setSize(1, limiterLookaheadSamples, false, true, true);
-    limiterGainDelayBuffer.clear();
-    for (int i = 0; i < limiterGainDelayBuffer.getNumSamples(); ++i)
-        limiterGainDelayBuffer.setSample(0, i, 1.0f);
     limiterDelayWritePosition = 0;
     setLatencySamples(limiterLookaheadSamples);
     audioEngine.prepare(safeSampleRate, maximumBlockSize, getTotalNumOutputChannels());
@@ -163,7 +159,6 @@ void MM1AudioProcessor::releaseResources()
 {
     audioEngine.release();
     limiterDelayBuffer.setSize(0, 0);
-    limiterGainDelayBuffer.setSize(0, 0);
     limiterLookaheadSamples = 0;
     limiterDelayWritePosition = 0;
     setLatencySamples(0);
@@ -291,8 +286,6 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             else
                 limiterEnvelopeGain = 1.0f;
 
-            const float delayedGain = limiterGainDelayBuffer.getSample(0, limiterDelayWritePosition);
-            limiterGainDelayBuffer.setSample(0, limiterDelayWritePosition, limiterEnvelopeGain);
             for (int channel = 0; channel < target.getNumChannels(); ++channel)
             {
                 const float input = target.getSample(channel, sample);
