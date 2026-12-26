@@ -144,6 +144,8 @@ void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     limiterDelayBuffer.setSize(juce::jlimit(1, 2, getTotalNumOutputChannels()),
                                limiterLookaheadSamples, false, true, true);
     limiterDelayBuffer.clear();
+    limiterGainDelayBuffer.setSize(1, limiterLookaheadSamples, false, true, true);
+    limiterGainDelayBuffer.clear();
     limiterDelayWritePosition = 0;
     setLatencySamples(limiterLookaheadSamples);
     audioEngine.prepare(safeSampleRate, maximumBlockSize, getTotalNumOutputChannels());
@@ -152,6 +154,7 @@ void MM1AudioProcessor::releaseResources()
 {
     audioEngine.release();
     limiterDelayBuffer.setSize(0, 0);
+    limiterGainDelayBuffer.setSize(0, 0);
     limiterLookaheadSamples = 0;
     limiterDelayWritePosition = 0;
     setLatencySamples(0);
@@ -253,12 +256,14 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             else
                 limiterEnvelopeGain = 1.0f;
 
+            const float delayedGain = limiterGainDelayBuffer.getSample(0, limiterDelayWritePosition);
+            limiterGainDelayBuffer.setSample(0, limiterDelayWritePosition, limiterEnvelopeGain);
             for (int channel = 0; channel < target.getNumChannels(); ++channel)
             {
                 const float input = target.getSample(channel, sample);
                 const float delayed = limiterDelayBuffer.getSample(channel, limiterDelayWritePosition);
                 limiterDelayBuffer.setSample(channel, limiterDelayWritePosition, input);
-                const float limited = delayed * limiterEnvelopeGain;
+                const float limited = delayed * delayedGain;
                 target.setSample(channel, sample, delayed + (limited - delayed) * wetMix);
             }
             limiterDelayWritePosition = (limiterDelayWritePosition + 1) % delayLength;
@@ -353,16 +358,13 @@ juce::AudioProcessorEditor* MM1AudioProcessor::createEditor() { return new MM1Au
 void MM1AudioProcessor::getStateInformation(juce::MemoryBlock& destinationData)
 {
     const auto state = parameters.copyState();
-    if (auto xml = state.createXml()) copyXmlToBinary(*xml, destinationData);
-}
-void MM1AudioProcessor::setStateInformation(const void* data, int sizeInBytes)
-{
-    if (auto xml = getXmlFromBinary(data, sizeInBytes))
-        if (xml->hasTagName(parameters.state.getType()))
-        {
-            const auto restoredState = juce::ValueTree::fromXml(*xml);
-            if (restoredState.isValid()) parameters.replaceState(restoredState);
-        }
+    std::unique_ptr<juce::XmlElement> xml(state.createXml());
+    copyXmlToBinary(*xml, destinationData);
 }
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new MM1AudioProcessor(); }
+void MM1AudioProcessor::setStateInformation(const void* data, int sizeInBytes)
+{
+    std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, sizeInBytes));
+    if (xml != nullptr && xml->hasTagName(parameters.state.getType()))
+        parameters.replaceState(juce::ValueTree::fromXml(*xml));
+}
