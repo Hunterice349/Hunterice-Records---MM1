@@ -202,6 +202,10 @@ void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     maximumBlockSize = juce::jmax(1, samplesPerBlock);
     limiterEnvelopeGain = 1.0f;
     dynamicsPhase = 0.0;
+    dynamicsDepthSmoother.reset(safeSampleRate, 0.02);
+    dynamicsPanSmoother.reset(safeSampleRate, 0.02);
+    dynamicsDepthSmoother.setCurrentAndTargetValue(0.0f);
+    dynamicsPanSmoother.setCurrentAndTargetValue(0.0f);
     const double safeSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
     limiterLookaheadSamples = juce::jmax(1, static_cast<int>(std::round(safeSampleRate * 0.001)));
     limiterDelayBuffer.setSize(juce::jlimit(1, 2, getTotalNumOutputChannels()),
@@ -387,8 +391,6 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             ? (hostBpm / 60.0) / beats
             : static_cast<double>(juce::jlimit(0.05f, 20.0f, dynRate->load()));
         const double phaseStep = juce::MathConstants<double>::twoPi * rateHz / sampleRate;
-        const float depth = juce::jlimit(0.0f, 1.0f, dynDepth->load() * 0.01f);
-        const float panDepth = juce::jlimit(0.0f, 1.0f, dynPan->load() * 0.01f);
         const int shape = juce::jlimit(0, 2, static_cast<int>(std::round(dynShape->load())));
         double phase = dynamicsPhase;
         if (syncToHost && hostTempoValid && hostPpqValid)
@@ -412,6 +414,8 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             if (phase >= juce::MathConstants<double>::twoPi)
                 phase -= juce::MathConstants<double>::twoPi;
 
+            const float depth = dynamicsDepthSmoother.getNextValue();
+            const float panDepth = dynamicsPanSmoother.getNextValue();
             const float volumeGain = 1.0f - depth * 0.5f * (1.0f - lfo);
             if (target.getNumChannels() >= 2 && panDepth > 0.0f)
             {
@@ -429,6 +433,11 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         }
         dynamicsPhase = phase;
     };
+
+    dynamicsDepthSmoother.setTargetValue(dynDepth != nullptr
+        ? juce::jlimit(0.0f, 1.0f, dynDepth->load() * 0.01f) : 0.0f);
+    dynamicsPanSmoother.setTargetValue(dynPan != nullptr
+        ? juce::jlimit(0.0f, 1.0f, dynPan->load() * 0.01f) : 0.0f);
 
     static constexpr std::array<std::array<int, 4>, 24> permutations {{
         {{0,1,2,3}}, {{1,0,2,3}}, {{0,2,1,3}}, {{2,0,1,3}},
