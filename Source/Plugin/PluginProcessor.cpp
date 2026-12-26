@@ -238,20 +238,20 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     double hostPpq = 0.0;
     bool hostTempoValid = false;
     bool hostPpqValid = false;
-    if (auto* playHead = getPlayHead())
+    if (auto* hostPlayHead = getPlayHead())
     {
-        const auto position = playHead->getPosition();
+        const auto position = hostPlayHead->getPosition();
         if (position.hasValue())
         {
             const auto bpm = position->getBpm();
-            if (bpm.hasValue() && bpm.getValue() > 0.0)
+            if (bpm.hasValue() && *bpm > 0.0)
             {
-                hostBpm = bpm.getValue();
+                hostBpm = *bpm;
                 hostTempoValid = true;
                 const auto ppq = position->getPpqPosition();
                 if (ppq.hasValue())
                 {
-                    hostPpq = ppq.getValue();
+                    hostPpq = *ppq;
                     hostPpqValid = true;
                 }
             }
