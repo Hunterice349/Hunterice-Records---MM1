@@ -59,6 +59,7 @@ public:
     static constexpr const char* dynamicsSyncId = "dynamics.sync";
     static constexpr const char* dynamicsDivisionId = "dynamics.division";
     double dynamicsPhase = 0.0;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> dynamicsDepthSmoother, dynamicsPanSmoother;
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
