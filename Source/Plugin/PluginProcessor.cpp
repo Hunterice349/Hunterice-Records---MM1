@@ -143,7 +143,8 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const auto* limiterMix = parameters.getRawParameterValue(limiterMixId);
     if (modeValue == nullptr || mixingGain == nullptr || masteringGain == nullptr || enabled == nullptr || mix == nullptr
         || compEnabled == nullptr || compThreshold == nullptr || compRatio == nullptr || compAttack == nullptr
-        || compRelease == nullptr || compKnee == nullptr || compMakeup == nullptr || compMix == nullptr || orderValue == nullptr)
+        || compRelease == nullptr || compKnee == nullptr || compMakeup == nullptr || compMix == nullptr || orderValue == nullptr
+        || limiterEnabled == nullptr || limiterCeiling == nullptr || limiterRelease == nullptr || limiterMix == nullptr)
         return;
 
     MM1AudioEngine::CompressorSettings compressor {
