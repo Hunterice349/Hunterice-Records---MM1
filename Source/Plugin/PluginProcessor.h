@@ -70,7 +70,7 @@ public:
     static constexpr const char* dynamicsDivisionId = "dynamics.division";
     static constexpr const char* dynamicsPhaseOffsetId = "dynamics.phaseOffset";
     double dynamicsPhase = 0.0;
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> dynamicsDepthSmoother, dynamicsPanSmoother, dynamicsPhaseOffsetSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> dynamicsDepthSmoother, dynamicsPanSmoother, dynamicsPhaseOffsetSmoother, dynamicsEnableSmoother;
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
