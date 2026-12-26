@@ -212,6 +212,60 @@ void MM1AudioProcessorEditor::bindEQAttachments()
         audioProcessor.parameters, id(MM1AudioProcessor::eqEnabledParameterId), eqEnabledButton);
     eqMixAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         audioProcessor.parameters, id(MM1AudioProcessor::eqMixParameterId), eqMixSlider);
+    compressorEnabledAttachment.reset();
+    for (auto& a : compressorAttachments) a.reset();
+    limiterEnabledAttachment.reset();
+    for (auto& a : limiterAttachments) a.reset();
+    dynamicsEnabledAttachment.reset();
+    dynamicsSyncAttachment.reset();
+    dynamicsDivisionAttachment.reset();
+    dynamicsShapeAttachment.reset();
+    for (auto& a : dynamicsAttachments) a.reset();
+    const auto moduleId = [this](const juce::String& base) {
+        return MM1AudioProcessor::chainModuleId(boundEQMode, base);
+    };
+    compressorEnabledAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, moduleId(MM1AudioProcessor::compressorEnabledId), compressorEnabledButton);
+    const std::array<juce::String, 7> compIds {
+        MM1AudioProcessor::compressorThresholdId, MM1AudioProcessor::compressorRatioId,
+        MM1AudioProcessor::compressorAttackId, MM1AudioProcessor::compressorReleaseId,
+        MM1AudioProcessor::compressorKneeId, MM1AudioProcessor::compressorMakeupId,
+        MM1AudioProcessor::compressorMixId
+    };
+    for (int i = 0; i < 7; ++i)
+        compressorAttachments[static_cast<size_t>(i)] =
+            std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+                audioProcessor.parameters, moduleId(compIds[static_cast<size_t>(i)]),
+                compressorSliders[static_cast<size_t>(i)]);
+    limiterEnabledAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, moduleId(MM1AudioProcessor::limiterEnabledId), limiterEnabledButton);
+    const std::array<juce::String, 3> limIds {
+        MM1AudioProcessor::limiterCeilingId, MM1AudioProcessor::limiterReleaseId,
+        MM1AudioProcessor::limiterMixId
+    };
+    for (int i = 0; i < 3; ++i)
+        limiterAttachments[static_cast<size_t>(i)] =
+            std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+                audioProcessor.parameters, moduleId(limIds[static_cast<size_t>(i)]),
+                limiterSliders[static_cast<size_t>(i)]);
+    dynamicsEnabledAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, moduleId(MM1AudioProcessor::dynamicsEnabledId), dynamicsEnabledButton);
+    dynamicsSyncAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, moduleId(MM1AudioProcessor::dynamicsSyncId), dynamicsSyncButton);
+    dynamicsShapeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        audioProcessor.parameters, moduleId(MM1AudioProcessor::dynamicsShapeId), dynamicsShapeSelector);
+    dynamicsDivisionAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        audioProcessor.parameters, moduleId(MM1AudioProcessor::dynamicsDivisionId), dynamicsDivisionSelector);
+    const std::array<juce::String, 3> dynIds {
+        MM1AudioProcessor::dynamicsRateId, MM1AudioProcessor::dynamicsDepthId,
+        MM1AudioProcessor::dynamicsPanId
+    };
+    for (int i = 0; i < 3; ++i)
+        dynamicsAttachments[static_cast<size_t>(i)] =
+            std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+                audioProcessor.parameters, moduleId(dynIds[static_cast<size_t>(i)]),
+                dynamicsSliders[static_cast<size_t>(i)]);
+
     for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
     {
         const auto index = static_cast<size_t>(band);

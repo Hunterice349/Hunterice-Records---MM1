@@ -149,6 +149,33 @@ juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createPar
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { dynamicsDivisionId, 1 }, "Dynamics Beat Division", divisions, 4));
 
+
+    // Independent Compressor, Limiter and Dynamics parameters for Mixing and Mastering.
+    for (int chain = 0; chain < 2; ++chain)
+    {
+        const auto prefix = chain == 0 ? juce::String("mix.") : juce::String("master.");
+        const auto modeName = chain == 0 ? juce::String("Mixing ") : juce::String("Mastering ");
+        layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { prefix + compressorEnabledId, 1 }, modeName + "Compressor Enabled", false));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + compressorThresholdId, 1 }, modeName + "Compressor Threshold", juce::NormalisableRange<float> { -60.0f, 0.0f, 0.01f }, -18.0f, juce::AudioParameterFloatAttributes().withLabel("dB")));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + compressorRatioId, 1 }, modeName + "Compressor Ratio", juce::NormalisableRange<float> { 1.0f, 20.0f, 0.01f }, 3.0f, juce::AudioParameterFloatAttributes().withLabel(":1")));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + compressorAttackId, 1 }, modeName + "Compressor Attack", juce::NormalisableRange<float> { 0.1f, 200.0f, 0.01f, 0.35f }, 10.0f, juce::AudioParameterFloatAttributes().withLabel("ms")));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + compressorReleaseId, 1 }, modeName + "Compressor Release", juce::NormalisableRange<float> { 5.0f, 2000.0f, 0.01f, 0.35f }, 100.0f, juce::AudioParameterFloatAttributes().withLabel("ms")));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + compressorKneeId, 1 }, modeName + "Compressor Knee", juce::NormalisableRange<float> { 0.0f, 24.0f, 0.01f }, 6.0f, juce::AudioParameterFloatAttributes().withLabel("dB")));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + compressorMakeupId, 1 }, modeName + "Compressor Makeup", juce::NormalisableRange<float> { -24.0f, 24.0f, 0.01f }, 0.0f, juce::AudioParameterFloatAttributes().withLabel("dB")));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + compressorMixId, 1 }, modeName + "Compressor Mix", juce::NormalisableRange<float> { 0.0f, 100.0f, 0.1f }, 100.0f, juce::AudioParameterFloatAttributes().withLabel("%")));
+        layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { prefix + limiterEnabledId, 1 }, modeName + "Limiter Enabled", false));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + limiterCeilingId, 1 }, modeName + "Limiter Ceiling", juce::NormalisableRange<float> { -12.0f, 0.0f, 0.01f }, -1.0f, juce::AudioParameterFloatAttributes().withLabel("dB")));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + limiterReleaseId, 1 }, modeName + "Limiter Release", juce::NormalisableRange<float> { 10.0f, 1000.0f, 0.1f, 0.35f }, 100.0f, juce::AudioParameterFloatAttributes().withLabel("ms")));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + limiterMixId, 1 }, modeName + "Limiter Mix", juce::NormalisableRange<float> { 0.0f, 100.0f, 0.1f }, 100.0f, juce::AudioParameterFloatAttributes().withLabel("%")));
+        layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { prefix + dynamicsEnabledId, 1 }, modeName + "Dynamics Enabled", false));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + dynamicsRateId, 1 }, modeName + "Dynamics LFO Rate", juce::NormalisableRange<float> { 0.05f, 20.0f, 0.001f, 0.35f }, 2.0f, juce::AudioParameterFloatAttributes().withLabel("Hz")));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + dynamicsDepthId, 1 }, modeName + "Dynamics Volume Depth", juce::NormalisableRange<float> { 0.0f, 100.0f, 0.1f }, 0.0f, juce::AudioParameterFloatAttributes().withLabel("%")));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID { prefix + dynamicsPanId, 1 }, modeName + "Dynamics Pan Depth", juce::NormalisableRange<float> { 0.0f, 100.0f, 0.1f }, 0.0f, juce::AudioParameterFloatAttributes().withLabel("%")));
+        layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { prefix + dynamicsShapeId, 1 }, modeName + "Dynamics LFO Shape", shapes, 0));
+        layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { prefix + dynamicsSyncId, 1 }, modeName + "Dynamics Host Tempo Sync", false));
+        layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { prefix + dynamicsDivisionId, 1 }, modeName + "Dynamics Beat Division", divisions, 4));
+    }
+
     juce::StringArray orders {
         "EQ > COMP > LIMITER > DYNAMICS", "COMP > EQ > LIMITER > DYNAMICS",
         "EQ > LIMITER > COMP > DYNAMICS", "LIMITER > EQ > COMP > DYNAMICS",
@@ -216,19 +243,19 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const int selectedMode = modeValue != nullptr && modeValue->load() >= 0.5f ? 1 : 0;
     const auto* enabled = parameters.getRawParameterValue(chainEQId(selectedMode, eqEnabledParameterId));
     const auto* mix = parameters.getRawParameterValue(chainEQId(selectedMode, eqMixParameterId));
-    const auto* compEnabled = parameters.getRawParameterValue(compressorEnabledId);
-    const auto* compThreshold = parameters.getRawParameterValue(compressorThresholdId);
-    const auto* compRatio = parameters.getRawParameterValue(compressorRatioId);
-    const auto* compAttack = parameters.getRawParameterValue(compressorAttackId);
-    const auto* compRelease = parameters.getRawParameterValue(compressorReleaseId);
-    const auto* compKnee = parameters.getRawParameterValue(compressorKneeId);
-    const auto* compMakeup = parameters.getRawParameterValue(compressorMakeupId);
-    const auto* compMix = parameters.getRawParameterValue(compressorMixId);
+    const auto* compEnabled = parameters.getRawParameterValue(chainModuleId(selectedMode, compressorEnabledId));
+    const auto* compThreshold = parameters.getRawParameterValue(chainModuleId(selectedMode, compressorThresholdId));
+    const auto* compRatio = parameters.getRawParameterValue(chainModuleId(selectedMode, compressorRatioId));
+    const auto* compAttack = parameters.getRawParameterValue(chainModuleId(selectedMode, compressorAttackId));
+    const auto* compRelease = parameters.getRawParameterValue(chainModuleId(selectedMode, compressorReleaseId));
+    const auto* compKnee = parameters.getRawParameterValue(chainModuleId(selectedMode, compressorKneeId));
+    const auto* compMakeup = parameters.getRawParameterValue(chainModuleId(selectedMode, compressorMakeupId));
+    const auto* compMix = parameters.getRawParameterValue(chainModuleId(selectedMode, compressorMixId));
     const auto* orderValue = parameters.getRawParameterValue(moduleOrderId);
-    const auto* limiterEnabled = parameters.getRawParameterValue(limiterEnabledId);
-    const auto* limiterCeiling = parameters.getRawParameterValue(limiterCeilingId);
-    const auto* limiterRelease = parameters.getRawParameterValue(limiterReleaseId);
-    const auto* limiterMix = parameters.getRawParameterValue(limiterMixId);
+    const auto* limiterEnabled = parameters.getRawParameterValue(chainModuleId(selectedMode, limiterEnabledId));
+    const auto* limiterCeiling = parameters.getRawParameterValue(chainModuleId(selectedMode, limiterCeilingId));
+    const auto* limiterRelease = parameters.getRawParameterValue(chainModuleId(selectedMode, limiterReleaseId));
+    const auto* limiterMix = parameters.getRawParameterValue(chainModuleId(selectedMode, limiterMixId));
     if (modeValue == nullptr || mixingGain == nullptr || masteringGain == nullptr || enabled == nullptr || mix == nullptr
         || compEnabled == nullptr || compThreshold == nullptr || compRatio == nullptr || compAttack == nullptr
         || compRelease == nullptr || compKnee == nullptr || compMakeup == nullptr || compMix == nullptr || orderValue == nullptr
@@ -256,13 +283,13 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const auto mode = modeValue->load() >= 0.5f ? MM1AudioEngine::Mode::mastering : MM1AudioEngine::Mode::mixing;
     const int channelCount = buffer.getNumChannels();
 
-    const auto* dynEnabled = parameters.getRawParameterValue(dynamicsEnabledId);
-    const auto* dynRate = parameters.getRawParameterValue(dynamicsRateId);
-    const auto* dynDepth = parameters.getRawParameterValue(dynamicsDepthId);
-    const auto* dynPan = parameters.getRawParameterValue(dynamicsPanId);
-    const auto* dynShape = parameters.getRawParameterValue(dynamicsShapeId);
-    const auto* dynSync = parameters.getRawParameterValue(dynamicsSyncId);
-    const auto* dynDivision = parameters.getRawParameterValue(dynamicsDivisionId);
+    const auto* dynEnabled = parameters.getRawParameterValue(chainModuleId(selectedMode, dynamicsEnabledId));
+    const auto* dynRate = parameters.getRawParameterValue(chainModuleId(selectedMode, dynamicsRateId));
+    const auto* dynDepth = parameters.getRawParameterValue(chainModuleId(selectedMode, dynamicsDepthId));
+    const auto* dynPan = parameters.getRawParameterValue(chainModuleId(selectedMode, dynamicsPanId));
+    const auto* dynShape = parameters.getRawParameterValue(chainModuleId(selectedMode, dynamicsShapeId));
+    const auto* dynSync = parameters.getRawParameterValue(chainModuleId(selectedMode, dynamicsSyncId));
+    const auto* dynDivision = parameters.getRawParameterValue(chainModuleId(selectedMode, dynamicsDivisionId));
 
     double hostBpm = 0.0;
     double hostPpq = 0.0;
@@ -481,6 +508,30 @@ void MM1AudioProcessor::setStateInformation(const void* data, int sizeInBytes)
                     newParameter->setValueNotifyingHost(oldParameter->getValue());
             }
         };
+
+        auto migrateModule = [&](const juce::String& legacyId)
+        {
+            auto* oldParameter = parameters.getParameter(legacyId);
+            if (oldParameter == nullptr) return;
+            for (int chain = 0; chain < 2; ++chain)
+            {
+                const auto newId = chainModuleId(chain, legacyId);
+                auto* newParameter = parameters.getParameter(newId);
+                if (newParameter != nullptr && !hasParameter(incoming, newId))
+                    newParameter->setValueNotifyingHost(oldParameter->getValue());
+            }
+        };
+        migrateModule(compressorEnabledId); migrateModule(compressorThresholdId);
+        migrateModule(compressorRatioId); migrateModule(compressorAttackId);
+        migrateModule(compressorReleaseId); migrateModule(compressorKneeId);
+        migrateModule(compressorMakeupId); migrateModule(compressorMixId);
+        migrateModule(limiterEnabledId); migrateModule(limiterCeilingId);
+        migrateModule(limiterReleaseId); migrateModule(limiterMixId);
+        migrateModule(dynamicsEnabledId); migrateModule(dynamicsRateId);
+        migrateModule(dynamicsDepthId); migrateModule(dynamicsPanId);
+        migrateModule(dynamicsShapeId); migrateModule(dynamicsSyncId);
+        migrateModule(dynamicsDivisionId);
+
         migrate(eqEnabledParameterId);
         migrate(eqMixParameterId);
         for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
