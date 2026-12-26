@@ -51,6 +51,35 @@ juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createPar
         layout.add(std::make_unique<juce::AudioParameterChoice>(
             juce::ParameterID { eqTypeId(band), 1 }, "Filter Type" + suffix, filterTypes, 0));
     }
+    // Independent EQ parameter sets for Mixing and Mastering.
+    for (int chain = 0; chain < 2; ++chain)
+    {
+        const auto prefix = chain == 0 ? juce::String("mix.") : juce::String("master.");
+        layout.add(std::make_unique<juce::AudioParameterBool>(
+            juce::ParameterID { prefix + eqEnabledParameterId, 1 }, chain == 0 ? "Mixing EQ Enabled" : "Mastering EQ Enabled", true));
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID { prefix + eqMixParameterId, 1 }, chain == 0 ? "Mixing EQ Mix" : "Mastering EQ Mix",
+            juce::NormalisableRange<float> { 0.0f, 100.0f, 0.1f }, 100.0f,
+            juce::AudioParameterFloatAttributes().withLabel("%")));
+        for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
+        {
+            const auto suffix = " Band " + juce::String(band + 1);
+            layout.add(std::make_unique<juce::AudioParameterFloat>(
+                juce::ParameterID { prefix + eqFrequencyId(band), 1 }, "Frequency" + suffix,
+                juce::NormalisableRange<float> { 20.0f, 20000.0f, 0.01f, 0.25f },
+                defaults[static_cast<size_t>(band)], juce::AudioParameterFloatAttributes().withLabel("Hz")));
+            layout.add(std::make_unique<juce::AudioParameterFloat>(
+                juce::ParameterID { prefix + eqGainId(band), 1 }, "Gain" + suffix,
+                juce::NormalisableRange<float> { -24.0f, 24.0f, 0.01f }, 0.0f,
+                juce::AudioParameterFloatAttributes().withLabel("dB")));
+            layout.add(std::make_unique<juce::AudioParameterFloat>(
+                juce::ParameterID { prefix + eqQId(band), 1 }, "Q" + suffix,
+                juce::NormalisableRange<float> { 0.1f, 18.0f, 0.001f, 0.35f }, 1.0f));
+            layout.add(std::make_unique<juce::AudioParameterChoice>(
+                juce::ParameterID { prefix + eqTypeId(band), 1 }, "Filter Type" + suffix, filterTypes, 0));
+        }
+    }
+
     layout.add(std::make_unique<juce::AudioParameterBool>(
         juce::ParameterID { compressorEnabledId, 1 }, "Compressor Enabled", false));
     layout.add(std::make_unique<juce::AudioParameterFloat>(
@@ -184,8 +213,9 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const auto* modeValue = parameters.getRawParameterValue(modeParameterId);
     const auto* mixingGain = parameters.getRawParameterValue(mixingGainParameterId);
     const auto* masteringGain = parameters.getRawParameterValue(masteringGainParameterId);
-    const auto* enabled = parameters.getRawParameterValue(eqEnabledParameterId);
-    const auto* mix = parameters.getRawParameterValue(eqMixParameterId);
+    const int selectedMode = modeValue != nullptr && modeValue->load() >= 0.5f ? 1 : 0;
+    const auto* enabled = parameters.getRawParameterValue(chainEQId(selectedMode, eqEnabledParameterId));
+    const auto* mix = parameters.getRawParameterValue(chainEQId(selectedMode, eqMixParameterId));
     const auto* compEnabled = parameters.getRawParameterValue(compressorEnabledId);
     const auto* compThreshold = parameters.getRawParameterValue(compressorThresholdId);
     const auto* compRatio = parameters.getRawParameterValue(compressorRatioId);
@@ -212,10 +242,10 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     MM1AudioEngine::EQSettings eqSettings {};
     for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
     {
-        const auto* frequency = parameters.getRawParameterValue(eqFrequencyId(band));
-        const auto* gain = parameters.getRawParameterValue(eqGainId(band));
-        const auto* q = parameters.getRawParameterValue(eqQId(band));
-        const auto* type = parameters.getRawParameterValue(eqTypeId(band));
+        const auto* frequency = parameters.getRawParameterValue(chainEQId(selectedMode, eqFrequencyId(band)));
+        const auto* gain = parameters.getRawParameterValue(chainEQId(selectedMode, eqGainId(band)));
+        const auto* q = parameters.getRawParameterValue(chainEQId(selectedMode, eqQId(band)));
+        const auto* type = parameters.getRawParameterValue(chainEQId(selectedMode, eqTypeId(band)));
         if (frequency == nullptr || gain == nullptr || q == nullptr || type == nullptr) return;
         const int typeIndex = juce::jlimit(0, 5, static_cast<int>(std::round(type->load())));
         eqSettings[static_cast<size_t>(band)] = {
@@ -428,7 +458,37 @@ void MM1AudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
     std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, sizeInBytes));
     if (xml != nullptr && xml->hasTagName(parameters.state.getType()))
-        parameters.replaceState(juce::ValueTree::fromXml(*xml));
+    {
+        const auto incoming = juce::ValueTree::fromXml(*xml);
+        parameters.replaceState(incoming);
+        // Migrate legacy shared EQ values into both new chains only when the
+        // incoming project does not already contain the corresponding chain ID.
+        auto hasParameter = [](const juce::ValueTree& tree, const juce::String& id)
+        {
+            for (int i = 0; i < tree.getNumChildren(); ++i)
+                if (tree.getChild(i).getProperty("id").toString() == id) return true;
+            return false;
+        };
+        auto migrate = [&](const juce::String& legacyId)
+        {
+            auto* oldParameter = parameters.getParameter(legacyId);
+            if (oldParameter == nullptr) return;
+            for (int chain = 0; chain < 2; ++chain)
+            {
+                const auto newId = chainEQId(chain, legacyId);
+                auto* newParameter = parameters.getParameter(newId);
+                if (newParameter != nullptr && !hasParameter(incoming, newId))
+                    newParameter->setValueNotifyingHost(oldParameter->getValue());
+            }
+        };
+        migrate(eqEnabledParameterId);
+        migrate(eqMixParameterId);
+        for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
+        {
+            migrate(eqFrequencyId(band)); migrate(eqGainId(band));
+            migrate(eqQId(band)); migrate(eqTypeId(band));
+        }
+    }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

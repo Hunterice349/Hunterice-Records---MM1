@@ -18,8 +18,6 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
 
     eqEnabledButton.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffe6dfd0));
     addAndMakeVisible(eqEnabledButton);
-    eqEnabledAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
-        audioProcessor.parameters, MM1AudioProcessor::eqEnabledParameterId, eqEnabledButton);
 
     configureRotary(eqMixSlider, "%");
     eqMixSlider.setRange(0.0, 100.0, 0.1);
@@ -27,8 +25,6 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     eqMixLabel.setJustificationType(juce::Justification::centred);
     eqMixLabel.setColour(juce::Label::textColourId, juce::Colour(0xffc7bda9));
     addAndMakeVisible(eqMixLabel);
-    eqMixAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-        audioProcessor.parameters, MM1AudioProcessor::eqMixParameterId, eqMixSlider);
 
     const juce::StringArray filterNames { "Bell", "Low Shelf", "High Shelf", "Low Cut", "High Cut", "Notch" };
     for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
@@ -42,8 +38,6 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
         filterSelectors[index].addItemList(filterNames, 1);
         filterSelectors[index].setTooltip("EQ filter type");
         addAndMakeVisible(filterSelectors[index]);
-        filterAttachments[index] = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-            audioProcessor.parameters, MM1AudioProcessor::eqTypeId(band), filterSelectors[index]);
 
         const std::array<juce::String, 3> suffixes { " Hz", " dB", "" };
         const std::array<juce::String, 3> tooltips { "Band frequency", "Band gain", "Band Q / bandwidth" };
@@ -56,9 +50,6 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
             configureRotary(slider, suffixes[static_cast<size_t>(control)]);
             slider.setTooltip(tooltips[static_cast<size_t>(control)]);
             addAndMakeVisible(slider);
-            eqAttachments[index][static_cast<size_t>(control)] =
-                std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-                    audioProcessor.parameters, ids[static_cast<size_t>(control)], slider);
         }
     }
 
@@ -194,7 +185,49 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     setResizable(true, true);
     setResizeLimits(1050, 1320, 1800, 1700);
     setSize(1400, 1400);
+    bindEQAttachments();
     startTimerHz(30);
+}
+
+void MM1AudioProcessorEditor::timerCallback()
+{
+    const auto* mode = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::modeParameterId);
+    const int selected = mode != nullptr && mode->load() >= 0.5f ? 1 : 0;
+    if (selected != boundEQMode) bindEQAttachments();
+    repaint();
+}
+
+void MM1AudioProcessorEditor::bindEQAttachments()
+{
+    const auto* mode = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::modeParameterId);
+    boundEQMode = mode != nullptr && mode->load() >= 0.5f ? 1 : 0;
+    const auto id = [this](const juce::String& base) {
+        return MM1AudioProcessor::chainEQId(boundEQMode, base);
+    };
+    eqEnabledAttachment.reset();
+    eqMixAttachment.reset();
+    for (auto& a : filterAttachments) a.reset();
+    for (auto& row : eqAttachments) for (auto& a : row) a.reset();
+    eqEnabledAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, id(MM1AudioProcessor::eqEnabledParameterId), eqEnabledButton);
+    eqMixAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+        audioProcessor.parameters, id(MM1AudioProcessor::eqMixParameterId), eqMixSlider);
+    for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
+    {
+        const auto index = static_cast<size_t>(band);
+        filterAttachments[index] = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+            audioProcessor.parameters, id(MM1AudioProcessor::eqTypeId(band)), filterSelectors[index]);
+        const std::array<juce::String, 3> ids {
+            id(MM1AudioProcessor::eqFrequencyId(band)),
+            id(MM1AudioProcessor::eqGainId(band)),
+            id(MM1AudioProcessor::eqQId(band))
+        };
+        for (int control = 0; control < 3; ++control)
+            eqAttachments[index][static_cast<size_t>(control)] =
+                std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+                    audioProcessor.parameters, ids[static_cast<size_t>(control)],
+                    eqSliders[index][static_cast<size_t>(control)]);
+    }
 }
 
 void MM1AudioProcessorEditor::configureRotary(juce::Slider& slider, const juce::String& suffix)
@@ -240,8 +273,10 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
         g.drawVerticalLine(static_cast<int>(x), graph.getY() + 8.0f, graph.getBottom() - 8.0f);
     }
 
-    const auto* enabled = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::eqEnabledParameterId);
-    const auto* mix = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::eqMixParameterId);
+    const auto* modeValue = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::modeParameterId);
+    const int selectedMode = modeValue != nullptr && modeValue->load() >= 0.5f ? 1 : 0;
+    const auto* enabled = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqEnabledParameterId));
+    const auto* mix = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqMixParameterId));
     const bool active = enabled != nullptr && enabled->load() >= 0.5f;
     const float wet = mix != nullptr ? mix->load() * 0.01f : 1.0f;
     juce::Path response;
@@ -254,10 +289,10 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
         float responseDb = 0.0f;
         for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
         {
-            const auto* f = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::eqFrequencyId(band));
-            const auto* gain = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::eqGainId(band));
-            const auto* q = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::eqQId(band));
-            const auto* type = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::eqTypeId(band));
+            const auto* f = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqFrequencyId(band)));
+            const auto* gain = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqGainId(band)));
+            const auto* q = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqQId(band)));
+            const auto* type = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqTypeId(band)));
             if (f && gain && q && type)
             {
                 const int typeIndex = juce::jlimit(0, 5, static_cast<int>(std::round(type->load())));

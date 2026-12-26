@@ -36,6 +36,7 @@ public:
     static juce::String eqGainId(int band) { return "eq.band." + juce::String(band + 1) + ".gain"; }
     static juce::String eqQId(int band) { return "eq.band." + juce::String(band + 1) + ".q"; }
     static juce::String eqTypeId(int band) { return "eq.band." + juce::String(band + 1) + ".type"; }
+    static juce::String chainEQId(int mode, const juce::String& base) { return (mode == 0 ? "mix." : "master.") + base; }
     static constexpr const char* compressorEnabledId = "comp.enabled";
     static constexpr const char* compressorThresholdId = "comp.threshold";
     static constexpr const char* compressorRatioId = "comp.ratio";

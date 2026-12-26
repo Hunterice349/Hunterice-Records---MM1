@@ -12,9 +12,11 @@ public:
     void resized() override;
 
 private:
-    void timerCallback() override { repaint(); }
+    void timerCallback() override;
+    void bindEQAttachments();
     void configureRotary(juce::Slider& slider, const juce::String& suffix);
     MM1AudioProcessor& audioProcessor;
+    int boundEQMode = -1;
     juce::ComboBox modeSelector;
     juce::Slider mixingOutputGain, masteringOutputGain, eqMixSlider;
     juce::ToggleButton eqEnabledButton { "EQ ON" };
