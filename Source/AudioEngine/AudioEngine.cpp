@@ -57,8 +57,8 @@ void MM1AudioEngine::Biquad::setFilter(float sampleRate, float frequency, float 
         case EQFilterType::highShelf:
         {
             const float shelfA = std::sqrt(std::pow(10.0f, gain / 20.0f));
-            const float shelfAlpha = (sine * 0.5f) * std::sqrt(
-                (shelfA + 1.0f / shelfA) * 0.0f + 2.0f);
+            // RBJ shelf filter with fixed slope S = 1.
+            const float shelfAlpha = (sine * 0.5f) * std::sqrt(2.0f);
             const float beta = 2.0f * std::sqrt(shelfA) * shelfAlpha;
             if (type == EQFilterType::lowShelf)
             {
