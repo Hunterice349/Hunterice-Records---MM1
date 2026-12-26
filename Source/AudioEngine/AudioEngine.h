@@ -1,6 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include <array>
+#include <atomic>
 
 class MM1AudioEngine final
 {
@@ -46,6 +47,7 @@ public:
                            const CompressorSettings& compressor) noexcept;
     void applyOutputGain(juce::AudioBuffer<float>& buffer, Mode mode,
                          float mixingOutputDb, float masteringOutputDb) noexcept;
+    float getCompressorGainReductionDb(Mode mode) const noexcept;
 
 private:
     struct Biquad
@@ -71,6 +73,7 @@ private:
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compKnee, compMakeup, compMix;
         juce::AudioBuffer<float> dryBuffer, compressorDryBuffer;
         float compressorEnvelopeDb = -120.0f;
+        std::atomic<float> gainReductionMeterDb { 0.0f };
         int maximumBlockSize = 0;
         int channels = 0;
 
