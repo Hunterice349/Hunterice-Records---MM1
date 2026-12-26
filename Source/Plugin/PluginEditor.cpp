@@ -8,7 +8,7 @@ void MM1KnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
 {
     if (!knobImage.isValid())
         return;
-    const float diameter = static_cast<float>(juce::jmin(width, height)) * 0.92f;
+    const float diameter = static_cast<float>(juce::jmin(width, height)) * 0.94f;
     const float left = static_cast<float>(x) + (static_cast<float>(width) - diameter) * 0.5f;
     const float top = static_cast<float>(y) + (static_cast<float>(height) - diameter) * 0.5f;
     constexpr float minimumAngle = juce::MathConstants<float>::pi;
@@ -481,9 +481,10 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
     // editor's full bounds; all live controls and meters are painted above it.
     if (chassisImage.isValid())
         g.drawImage(chassisImage, getLocalBounds().toFloat());
-    const float sx = static_cast<float>(getWidth()) / 1600.0f;
-    const float sy = static_cast<float>(getHeight()) / 900.0f;
-    g.addTransform(juce::AffineTransform::scale(sx, sy));
+    // The original drawing coordinates are 1600x900. Map them onto the
+    // 2048x672 chassis with one uniform scale so circles and meters stay round.
+    const float uiScale = static_cast<float>(getWidth()) / 2048.0f;
+    g.addTransform(juce::AffineTransform::scale(uiScale * 1.28f, uiScale * (672.0f / 900.0f)));
     const juce::Rectangle<float> graph(46, 145, 716, 124);
     g.setColour(juce::Colour(0xff0d1414)); g.fillRoundedRectangle(graph, 5);
     g.setColour(juce::Colour(0xff35443e)); g.drawRoundedRectangle(graph, 5, 1);
@@ -549,25 +550,115 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
 
 void MM1AudioProcessorEditor::resized()
 {
-    int w=getWidth(), h=getHeight();
-    if(!correctingAspectRatio && std::abs(w*672-h*2048)>16) { const int dw=std::abs(w-lastWidth), dh=std::abs(h-lastHeight); const int tw=juce::jlimit(1000,1800,dw>=dh?w:juce::roundToInt(h*(2048.0f/672.0f))); correctingAspectRatio=true; setSize(tw,juce::roundToInt(tw*(672.0f/2048.0f))); correctingAspectRatio=false; return; }
-    w=getWidth(); h=getHeight(); lastWidth=w; lastHeight=h;
-    if(!restoringStoredSize){pendingSizeSave=true;lastResizeTime=juce::Time::getMillisecondCounter();}
-    const float sx=float(w)/1600.0f, sy=float(h)/900.0f;
-    const auto px=[sx](int v){return juce::roundToInt(float(v)*sx);}; const auto py=[sy](int v){return juce::roundToInt(float(v)*sy);};
-    const auto b=[&px,&py](int x,int y,int ww,int hh){return juce::Rectangle<int>(px(x),py(y),juce::jmax(1,px(ww)),juce::jmax(1,py(hh)));};
-    const int vw=juce::jmax(28,px(58)), vh=juce::jmax(12,py(17)); const auto scaleBox=[vw,vh](juce::Slider& s){s.setTextBoxStyle(juce::Slider::TextBoxBelow,false,vw,vh);};
-    scaleBox(eqMixSlider);scaleBox(mixingOutputGain);scaleBox(masteringOutputGain);for(auto& row:eqSliders)for(auto& s:row)scaleBox(s);for(auto& s:compressorSliders)scaleBox(s);for(auto& s:limiterSliders)scaleBox(s);for(auto& s:dynamicsSliders)scaleBox(s);
-    titleLabel.setBounds(b(34,20,360,36)); titleLabel.setFont(juce::Font(juce::FontOptions(20.0f*sx).withStyle("Bold")));
-    modeSelector.setBounds(b(1030,27,150,30)); moduleOrderSelector.setBounds(b(1195,27,355,30));
-    eqEnabledButton.setBounds(b(42,105,112,28)); eqMixLabel.setBounds(b(166,105,70,28)); eqMixSlider.setBounds(b(236,99,110,42));
-    for(int band=0;band<MM1AudioEngine::eqBandCount;++band){const auto i=(size_t)band;const int x=42+band*120;eqBandEnabledButtons[i].setBounds(b(x+2,292,46,22));bandLabels[i].setBounds(b(x+49,292,66,22));filterSelectors[i].setBounds(b(x+3,318,112,24));eqSliders[i][0].setBounds(b(x+5,344,108,58));eqSliders[i][1].setBounds(b(x+5,402,108,58));eqSliders[i][2].setBounds(b(x+5,460,108,58));}
-    compressorEnabledButton.setBounds(b(824,128,124,28));
-    const int cx[]={1062,1124,1186,1248,1310,1372,1434,1496};
-    for(int i=0;i<8;++i){const auto k=(size_t)i;compressorLabels[k].setBounds(b(cx[i],158,58,22));compressorSliders[k].setBounds(b(cx[i],182,58,250));}
-    limiterEnabledButton.setBounds(b(44,620,142,28));for(int i=0;i<3;++i){const int x=44+i*154;limiterLabels[(size_t)i].setBounds(b(x,674,140,22));limiterSliders[(size_t)i].setBounds(b(x,698,140,150));}
-    dynamicsEnabledButton.setBounds(b(560,620,150,28));dynamicsShapeSelector.setBounds(b(720,620,150,28));const int dx[]={560,730,900,1070};
-    for(int i=0;i<4;++i){dynamicsLabels[(size_t)i].setBounds(b(dx[i],674,150,22));dynamicsSliders[(size_t)i].setBounds(b(dx[i],698,150,130));}
-    dynamicsSyncButton.setBounds(b(560,840,132,26));dynamicsDivisionSelector.setBounds(b(702,840,178,26));
-    mixingLabel.setBounds(b(1270,650,132,22));mixingOutputGain.setBounds(b(1270,674,132,170));masteringLabel.setBounds(b(1410,650,150,22));masteringOutputGain.setBounds(b(1410,674,150,170));
+    const int w = getWidth();
+    const int h = getHeight();
+
+    // Lock the editor to the real chassis aspect ratio. All child components
+    // use the same scale factor, so image knobs remain circular at every size.
+    if (!correctingAspectRatio && std::abs(w * 672 - h * 2048) > 2)
+    {
+        const int dw = std::abs(w - lastWidth);
+        const int dh = std::abs(h - lastHeight);
+        const int targetWidth = juce::jlimit(1000, 1800,
+            dw >= dh ? w : juce::roundToInt(h * (2048.0 / 672.0)));
+        correctingAspectRatio = true;
+        setSize(targetWidth, juce::roundToInt(targetWidth * (672.0 / 2048.0)));
+        correctingAspectRatio = false;
+        return;
+    }
+
+    lastWidth = getWidth();
+    lastHeight = getHeight();
+    if (!restoringStoredSize)
+    {
+        pendingSizeSave = true;
+        lastResizeTime = juce::Time::getMillisecondCounter();
+    }
+
+    const float scale = static_cast<float>(getWidth()) / 2048.0f;
+    const auto b = [scale](float x, float y, float width, float height)
+    {
+        return juce::Rectangle<int>(
+            juce::roundToInt(x * scale), juce::roundToInt(y * scale),
+            juce::jmax(1, juce::roundToInt(width * scale)),
+            juce::jmax(1, juce::roundToInt(height * scale)));
+    };
+
+    // Numeric value boxes scale with the panel, but never become microscopic.
+    const int valueWidth = juce::jmax(42, juce::roundToInt(68.0f * scale));
+    const int valueHeight = juce::jmax(13, juce::roundToInt(18.0f * scale));
+    const auto setValueBox = [valueWidth, valueHeight](juce::Slider& slider)
+    {
+        slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, valueWidth, valueHeight);
+    };
+    setValueBox(eqMixSlider);
+    setValueBox(mixingOutputGain);
+    setValueBox(masteringOutputGain);
+    for (auto& row : eqSliders)
+        for (auto& slider : row) setValueBox(slider);
+    for (auto& slider : compressorSliders) setValueBox(slider);
+    for (auto& slider : limiterSliders) setValueBox(slider);
+    for (auto& slider : dynamicsSliders) setValueBox(slider);
+
+    titleLabel.setBounds(b(105, 18, 430, 42));
+    titleLabel.setFont(juce::Font(juce::FontOptions(22.0f * scale).withStyle("Bold")));
+    modeSelector.setBounds(b(1500, 20, 170, 34));
+    moduleOrderSelector.setBounds(b(1680, 20, 285, 34));
+
+    // EQ: graph across the upper half, six compact band strips underneath.
+    eqEnabledButton.setBounds(b(96, 82, 118, 30));
+    eqMixLabel.setBounds(b(225, 82, 76, 30));
+    eqMixSlider.setBounds(b(300, 75, 92, 54));
+    for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
+    {
+        const auto i = static_cast<size_t>(band);
+        const float x = 88.0f + static_cast<float>(band) * 151.0f;
+        bandLabels[i].setBounds(b(x, 210, 145, 22));
+        eqBandEnabledButtons[i].setBounds(b(x, 232, 48, 22));
+        filterSelectors[i].setBounds(b(x + 51, 231, 94, 24));
+        // Three square image knobs in one row; no tall rotary-slider bounds.
+        eqSliders[i][0].setBounds(b(x, 258, 45, 58));
+        eqSliders[i][1].setBounds(b(x + 48, 258, 45, 58));
+        eqSliders[i][2].setBounds(b(x + 96, 258, 45, 58));
+    }
+
+    // Compressor: analog meter on the left, eight evenly spaced controls right.
+    compressorEnabledButton.setBounds(b(1060, 82, 132, 30));
+    const float compressorStart = 1350.0f;
+    const float compressorStep = 75.0f;
+    for (int i = 0; i < 8; ++i)
+    {
+        const auto k = static_cast<size_t>(i);
+        const float x = compressorStart + static_cast<float>(i) * compressorStep;
+        compressorLabels[k].setBounds(b(x, 120, 70, 24));
+        compressorSliders[k].setBounds(b(x, 146, 70, 160));
+    }
+
+    // Limiter: three controls distributed evenly inside its own lower panel.
+    limiterEnabledButton.setBounds(b(100, 385, 150, 28));
+    for (int i = 0; i < 3; ++i)
+    {
+        const float x = 105.0f + static_cast<float>(i) * 180.0f;
+        limiterLabels[static_cast<size_t>(i)].setBounds(b(x, 425, 150, 22));
+        limiterSliders[static_cast<size_t>(i)].setBounds(b(x + 30, 450, 90, 130));
+    }
+
+    // Dynamics: four matching controls and compact sync selectors.
+    dynamicsEnabledButton.setBounds(b(735, 385, 150, 28));
+    dynamicsShapeSelector.setBounds(b(895, 385, 155, 28));
+    const float dynamicsX[] = { 735.0f, 910.0f, 1085.0f, 1260.0f };
+    for (int i = 0; i < 4; ++i)
+    {
+        const auto k = static_cast<size_t>(i);
+        dynamicsLabels[k].setBounds(b(dynamicsX[i], 425, 150, 22));
+        dynamicsSliders[k].setBounds(b(dynamicsX[i] + 30.0f, 450, 90, 112));
+    }
+    dynamicsSyncButton.setBounds(b(735, 565, 140, 25));
+    dynamicsDivisionSelector.setBounds(b(885, 565, 185, 25));
+
+    // Output: two large controls stay completely within the right-hand panel.
+    mixingLabel.setBounds(b(1515, 405, 190, 22));
+    mixingOutputGain.setBounds(b(1565, 432, 90, 145));
+    masteringLabel.setBounds(b(1740, 405, 190, 22));
+    masteringOutputGain.setBounds(b(1790, 432, 90, 145));
 }
