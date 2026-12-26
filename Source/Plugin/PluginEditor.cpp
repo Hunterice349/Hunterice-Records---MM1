@@ -238,10 +238,10 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     settingsOptions.osxLibrarySubFolder = "Application Support";
     uiSettings = std::make_unique<juce::PropertiesFile>(settingsOptions);
     setResizable(true, true);
-    setResizeLimits(800, 450, 1600, 900);
+    setResizeLimits(1000, 328, 1800, 591);
     const int storedWidth = juce::jlimit(800, 1600, uiSettings->getIntValue("MM1EditorWidth", 1100));
     restoringStoredSize = true;
-    setSize(storedWidth, juce::roundToInt(storedWidth * (672.0f / 2112.0f)));
+    setSize(storedWidth, juce::roundToInt(storedWidth * (672.0f / 2048.0f)));
     restoringStoredSize = false;
     lastWidth = getWidth();
     lastHeight = getHeight();
@@ -476,26 +476,14 @@ void MM1AudioProcessorEditor::configureRotary(juce::Slider& slider, const juce::
 
 void MM1AudioProcessorEditor::paint(juce::Graphics& g)
 {
-    g.fillAll(juce::Colour(0xff0c1011));
+    g.fillAll(juce::Colour(0xff080a09));
+    // The supplied chassis is the actual panel surface. Draw it first, at the
+    // editor's full bounds; all live controls and meters are painted above it.
+    if (chassisImage.isValid())
+        g.drawImage(chassisImage, getLocalBounds().toFloat());
     const float sx = static_cast<float>(getWidth()) / 1600.0f;
     const float sy = static_cast<float>(getHeight()) / 900.0f;
     g.addTransform(juce::AffineTransform::scale(sx, sy));
-    auto panel = [&g](float x, float y, float w, float h, const juce::String& name)
-    {
-        g.setColour(juce::Colour(0xff1a2221)); g.fillRoundedRectangle(x, y, w, h, 7.0f);
-        g.setColour(juce::Colour(0xff397a5a)); g.drawRoundedRectangle(x, y, w, h, 7.0f, 1.5f);
-        g.setColour(juce::Colour(0xff63dca1)); g.setFont(juce::Font(17.0f, juce::Font::bold));
-        g.drawText(name, (int)x + 14, (int)y + 7, (int)w - 28, 28, juce::Justification::centredLeft);
-        g.setColour(juce::Colour(0xff365047)); g.drawHorizontalLine((int)y + 39, x + 12, x + w - 12);
-    };
-    g.setColour(juce::Colour(0xff151b1c)); g.fillRoundedRectangle(18, 12, 1564, 64, 8);
-    g.setColour(juce::Colour(0xff397a5a)); g.drawRoundedRectangle(18, 12, 1564, 64, 8, 1.3f);
-    g.setColour(juce::Colour(0xffe6dfd0)); g.setFont(juce::Font(23.0f, juce::Font::bold));
-    panel(24, 90, 760, 460, "01  /  PARAMETRIC EQUALIZER");
-    panel(800, 90, 776, 460, "02  /  DYNAMICS COMPRESSOR");
-    panel(24, 570, 500, 306, "03  /  PEAK LIMITER");
-    panel(540, 570, 700, 306, "04  /  CREATIVE DYNAMICS");
-    panel(1256, 570, 320, 306, "05  /  OUTPUT");
     const juce::Rectangle<float> graph(46, 145, 716, 124);
     g.setColour(juce::Colour(0xff0d1414)); g.fillRoundedRectangle(graph, 5);
     g.setColour(juce::Colour(0xff35443e)); g.drawRoundedRectangle(graph, 5, 1);
@@ -562,11 +550,11 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
 void MM1AudioProcessorEditor::resized()
 {
     int w=getWidth(), h=getHeight();
-    if(!correctingAspectRatio && std::abs(w*672-h*2112)>16) { const int dw=std::abs(w-lastWidth), dh=std::abs(h-lastHeight); const int tw=juce::jlimit(1000,1800,dw>=dh?w:juce::roundToInt(h*(2112.0f/672.0f))); correctingAspectRatio=true; setSize(tw,juce::roundToInt(tw*(672.0f/2112.0f))); correctingAspectRatio=false; return; }
+    if(!correctingAspectRatio && std::abs(w*672-h*2048)>16) { const int dw=std::abs(w-lastWidth), dh=std::abs(h-lastHeight); const int tw=juce::jlimit(1000,1800,dw>=dh?w:juce::roundToInt(h*(2048.0f/672.0f))); correctingAspectRatio=true; setSize(tw,juce::roundToInt(tw*(672.0f/2048.0f))); correctingAspectRatio=false; return; }
     w=getWidth(); h=getHeight(); lastWidth=w; lastHeight=h;
     if(!restoringStoredSize){pendingSizeSave=true;lastResizeTime=juce::Time::getMillisecondCounter();}
     const float sx=float(w)/1600.0f, sy=float(h)/900.0f;
-    const auto px=[sx](int v){return juce::roundToInt(float(v)*sx);}; const auto py=[sy](int v){return juce::roundToInt(float(v)*sy);};
+    const auto px=[sx](int v){return juce::roundToInt(float(v)*sx);}; const auto py=[sy](int v){return juce::roundToInt(float(v)*sy*(672.0f/2048.0f)*(1600.0f/900.0f));};
     const auto b=[&px,&py](int x,int y,int ww,int hh){return juce::Rectangle<int>(px(x),py(y),juce::jmax(1,px(ww)),juce::jmax(1,py(hh)));};
     const int vw=juce::jmax(28,px(58)), vh=juce::jmax(12,py(17)); const auto scaleBox=[vw,vh](juce::Slider& s){s.setTextBoxStyle(juce::Slider::TextBoxBelow,false,vw,vh);};
     scaleBox(eqMixSlider);scaleBox(mixingOutputGain);scaleBox(masteringOutputGain);for(auto& row:eqSliders)for(auto& s:row)scaleBox(s);for(auto& s:compressorSliders)scaleBox(s);for(auto& s:limiterSliders)scaleBox(s);for(auto& s:dynamicsSliders)scaleBox(s);
