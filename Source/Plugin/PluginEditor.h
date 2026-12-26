@@ -22,7 +22,7 @@ private:
     bool pendingSizeSave = false;
     bool restoringStoredSize = false;
     uint32 lastResizeTime = 0;
-    int lastWidth = 1120, lastHeight = 1120;
+    int lastWidth = 1200, lastHeight = 675;
     juce::ComboBox modeSelector;
     juce::Slider mixingOutputGain, masteringOutputGain, eqMixSlider;
     juce::ToggleButton eqEnabledButton { "EQ ON" };
