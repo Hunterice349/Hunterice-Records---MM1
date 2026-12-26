@@ -61,5 +61,8 @@ private:
     MM1AudioEngine audioEngine;
     int maximumBlockSize = 512;
     float limiterEnvelopeGain = 1.0f;
+    juce::AudioBuffer<float> limiterDelayBuffer;
+    int limiterLookaheadSamples = 0;
+    int limiterDelayWritePosition = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MM1AudioProcessor)
 };

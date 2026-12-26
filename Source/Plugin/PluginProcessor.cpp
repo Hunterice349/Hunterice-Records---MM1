@@ -126,9 +126,23 @@ void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     maximumBlockSize = juce::jmax(1, samplesPerBlock);
     limiterEnvelopeGain = 1.0f;
     dynamicsPhase = 0.0;
-    audioEngine.prepare(sampleRate, maximumBlockSize, getTotalNumOutputChannels());
+    const double safeSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
+    limiterLookaheadSamples = juce::jmax(1, static_cast<int>(std::round(safeSampleRate * 0.001)));
+    limiterDelayBuffer.setSize(juce::jlimit(1, 2, getTotalNumOutputChannels()),
+                               limiterLookaheadSamples, false, true, true);
+    limiterDelayBuffer.clear();
+    limiterDelayWritePosition = 0;
+    setLatencySamples(limiterLookaheadSamples);
+    audioEngine.prepare(safeSampleRate, maximumBlockSize, getTotalNumOutputChannels());
 }
-void MM1AudioProcessor::releaseResources() { audioEngine.release(); }
+void MM1AudioProcessor::releaseResources()
+{
+    audioEngine.release();
+    limiterDelayBuffer.setSize(0, 0);
+    limiterLookaheadSamples = 0;
+    limiterDelayWritePosition = 0;
+    setLatencySamples(0);
+}
 
 bool MM1AudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
@@ -201,29 +215,47 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                             enabled->load() >= 0.5f, mix->load() * 0.01f, eqSettings, compressor, order);
     }
 
-    if (limiterEnabled->load() >= 0.5f)
+    const bool limiterIsEnabled = limiterEnabled->load() >= 0.5f;
+    const float ceiling = juce::Decibels::decibelsToGain(
+        juce::jlimit(-12.0f, 0.0f, limiterCeiling->load()));
+    const float releaseMs = juce::jlimit(10.0f, 1000.0f, limiterRelease->load());
+    const float releaseCoefficient = std::exp(-1.0f / (0.001f * releaseMs
+        * static_cast<float>(juce::jmax(1.0, getSampleRate()))));
+    const float wetMix = limiterIsEnabled
+        ? juce::jlimit(0.0f, 1.0f, limiterMix->load() * 0.01f) : 0.0f;
+
+    // Fixed 1 ms delay keeps host PDC stable, while the detector sees the
+    // undelayed signal and controls the corresponding delayed audio.
+    if (limiterLookaheadSamples > 0 && limiterDelayBuffer.getNumChannels() >= channelCount)
     {
-        const float ceiling = juce::Decibels::decibelsToGain(juce::jlimit(-12.0f, 0.0f, limiterCeiling->load()));
-        const float releaseMs = juce::jlimit(10.0f, 1000.0f, limiterRelease->load());
-        const float releaseCoefficient = std::exp(-1.0f / (0.001f * releaseMs
-            * static_cast<float>(juce::jmax(1.0, getSampleRate()))));
-        const float wetMix = juce::jlimit(0.0f, 1.0f, limiterMix->load() * 0.01f);
+        const int delayLength = limiterDelayBuffer.getNumSamples();
         for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
         {
             float peak = 0.0f;
             for (int channel = 0; channel < channelCount; ++channel)
                 peak = juce::jmax(peak, std::abs(buffer.getSample(channel, sample)));
-            const float targetGain = peak > ceiling && peak > 0.0f ? ceiling / peak : 1.0f;
-            if (targetGain < limiterEnvelopeGain)
-                limiterEnvelopeGain = targetGain;
+
+            if (limiterIsEnabled)
+            {
+                const float targetGain = peak > ceiling && peak > 0.0f ? ceiling / peak : 1.0f;
+                if (targetGain < limiterEnvelopeGain)
+                    limiterEnvelopeGain = targetGain;
+                else
+                    limiterEnvelopeGain = releaseCoefficient * limiterEnvelopeGain
+                        + (1.0f - releaseCoefficient) * targetGain;
+            }
             else
-                limiterEnvelopeGain = releaseCoefficient * limiterEnvelopeGain
-                    + (1.0f - releaseCoefficient) * targetGain;
+                limiterEnvelopeGain = 1.0f;
+
             for (int channel = 0; channel < channelCount; ++channel)
             {
-                const float dry = buffer.getSample(channel, sample);
-                buffer.setSample(channel, sample, dry + (dry * limiterEnvelopeGain - dry) * wetMix);
+                const float input = buffer.getSample(channel, sample);
+                const float delayed = limiterDelayBuffer.getSample(channel, limiterDelayWritePosition);
+                limiterDelayBuffer.setSample(channel, limiterDelayWritePosition, input);
+                const float limited = delayed * limiterEnvelopeGain;
+                buffer.setSample(channel, sample, delayed + (limited - delayed) * wetMix);
             }
+            limiterDelayWritePosition = (limiterDelayWritePosition + 1) % delayLength;
         }
     }
     else
