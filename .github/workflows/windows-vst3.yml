@@ -10,10 +10,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: mm1-windows-vst3-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
     name: Build MM1 VST3 (Windows x64)
