@@ -29,6 +29,7 @@ private:
     juce::Label titleLabel, mixingLabel, masteringLabel, eqMixLabel;
     std::array<std::array<juce::Slider, 3>, MM1AudioEngine::eqBandCount> eqSliders;
     std::array<juce::Label, MM1AudioEngine::eqBandCount> bandLabels;
+    std::array<juce::ToggleButton, MM1AudioEngine::eqBandCount> eqBandEnabledButtons;
     std::array<juce::ComboBox, MM1AudioEngine::eqBandCount> filterSelectors;
     std::array<juce::Slider, 8> compressorSliders;
     std::array<juce::Label, 8> compressorLabels;
@@ -45,6 +46,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> mixingGainAttachment, masteringGainAttachment, eqMixAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> eqEnabledAttachment;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>, MM1AudioEngine::eqBandCount> eqBandEnabledAttachments;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>, MM1AudioEngine::eqBandCount> filterAttachments;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 8> compressorAttachments;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> compressorEnabledAttachment;
