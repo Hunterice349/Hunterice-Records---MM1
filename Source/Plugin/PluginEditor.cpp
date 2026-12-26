@@ -16,9 +16,13 @@ void MM1KnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
     constexpr float sourcePointerAngle = 1.955f;
     const float targetAngle = minimumAngle + juce::jlimit(0.0f, 1.0f, sliderPos)
         * (maximumAngle - minimumAngle);
-    const auto transform = juce::AffineTransform::translation(-knobImage.getWidth() * 0.5f,
-                                                               -knobImage.getHeight() * 0.5f)
-        .followedBy(juce::AffineTransform::scale(diameter / static_cast<float>(knobImage.getWidth())))
+    // Scale the PNG first, place it in its own slider bounds, then rotate
+    // around the image centre. The previous transform scaled a negative
+    // half-image translation as well, shifting the knob out of its bounds.
+    const auto transform = juce::AffineTransform::scale(
+            diameter / static_cast<float>(knobImage.getWidth()),
+            diameter / static_cast<float>(knobImage.getHeight()))
+        .followedBy(juce::AffineTransform::translation(left, top))
         .followedBy(juce::AffineTransform::rotation(targetAngle - sourcePointerAngle,
                                                      left + diameter * 0.5f, top + diameter * 0.5f));
     g.drawImageTransformed(knobImage, transform, false);
