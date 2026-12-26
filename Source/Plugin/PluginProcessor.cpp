@@ -202,11 +202,11 @@ void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     maximumBlockSize = juce::jmax(1, samplesPerBlock);
     limiterEnvelopeGain = 1.0f;
     dynamicsPhase = 0.0;
+    const double safeSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
     dynamicsDepthSmoother.reset(safeSampleRate, 0.02);
     dynamicsPanSmoother.reset(safeSampleRate, 0.02);
     dynamicsDepthSmoother.setCurrentAndTargetValue(0.0f);
     dynamicsPanSmoother.setCurrentAndTargetValue(0.0f);
-    const double safeSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
     limiterLookaheadSamples = juce::jmax(1, static_cast<int>(std::round(safeSampleRate * 0.001)));
     limiterDelayBuffer.setSize(juce::jlimit(1, 2, getTotalNumOutputChannels()),
                                limiterLookaheadSamples, false, true, true);
