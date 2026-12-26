@@ -409,13 +409,13 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             else
                 limiterEnvelopeGain = 1.0f;
 
+            const float wetMix = limiterMixSmoother.getNextValue();
             for (int channel = 0; channel < target.getNumChannels(); ++channel)
             {
                 const float input = target.getSample(channel, sample);
                 const float delayed = limiterDelayBuffer.getSample(channel, limiterDelayWritePosition);
                 limiterDelayBuffer.setSample(channel, limiterDelayWritePosition, input);
                 const float limited = delayed * limiterEnvelopeGain;
-                const float wetMix = limiterMixSmoother.getNextValue();
                 target.setSample(channel, sample, delayed + (limited - delayed) * wetMix);
             }
             limiterDelayWritePosition = (limiterDelayWritePosition + 1) % delayLength;
