@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <cmath>
 
 namespace { constexpr auto stateTreeType = "MM1_STATE"; }
 
@@ -266,6 +267,15 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
 {
     juce::ignoreUnused(midiMessages);
     juce::ScopedNoDenormals noDenormals;
+
+    // Sanitize invalid host input before it can poison persistent DSP filter/envelope state.
+    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+    {
+        auto* channelData = buffer.getWritePointer(channel);
+        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+            if (!std::isfinite(channelData[sample]))
+                channelData[sample] = 0.0f;
+    }
     const auto* modeValue = parameters.getRawParameterValue(modeParameterId);
     const auto* mixingGain = parameters.getRawParameterValue(mixingGainParameterId);
     const auto* masteringGain = parameters.getRawParameterValue(masteringGainParameterId);
