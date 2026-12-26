@@ -326,16 +326,23 @@ void MM1AudioProcessorEditor::configureRotary(juce::Slider& slider, const juce::
 void MM1AudioProcessorEditor::paint(juce::Graphics& g)
 {
     g.fillAll(juce::Colour(0xff111416));
-    auto panel = getLocalBounds().reduced(18).toFloat();
+
+    // Draw the complete background and EQ display in the same 1400x1400
+    // design space used by resized(), so every visual element scales with
+    // the controls and cannot overlap them at compact window sizes.
+    const float scale = static_cast<float>(getWidth()) / 1400.0f;
+    g.addTransform(juce::AffineTransform::scale(scale));
+
+    const auto panel = juce::Rectangle<float>(18.0f, 18.0f, 1364.0f, 1364.0f);
     g.setColour(juce::Colour(0xff252a2d));
     g.fillRoundedRectangle(panel, 10.0f);
     g.setColour(juce::Colour(0xff26764f));
     g.drawRoundedRectangle(panel, 10.0f, 1.5f);
 
     g.setColour(juce::Colour(0xff48d597));
-    g.drawLine(36.0f, 78.0f, static_cast<float>(getWidth() - 36), 78.0f, 1.0f);
+    g.drawLine(36.0f, 78.0f, 1364.0f, 78.0f, 1.0f);
 
-    auto graph = juce::Rectangle<float>(42.0f, 125.0f, static_cast<float>(getWidth() - 84), 205.0f);
+    const juce::Rectangle<float> graph(42.0f, 125.0f, 1316.0f, 205.0f);
     g.setColour(juce::Colour(0xff171c1f));
     g.fillRoundedRectangle(graph, 7.0f);
     g.setColour(juce::Colour(0xff394145));
@@ -356,13 +363,16 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
 
     const auto* modeValue = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::modeParameterId);
     const int selectedMode = modeValue != nullptr && modeValue->load() >= 0.5f ? 1 : 0;
-    const auto* enabled = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqEnabledParameterId));
-    const auto* mix = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqMixParameterId));
+    const auto* enabled = audioProcessor.parameters.getRawParameterValue(
+        MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqEnabledParameterId));
+    const auto* mix = audioProcessor.parameters.getRawParameterValue(
+        MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqMixParameterId));
     const bool active = enabled != nullptr && enabled->load() >= 0.5f;
     const float wet = mix != nullptr ? mix->load() * 0.01f : 1.0f;
+
     juce::Path response;
     const auto sampleRate = juce::jmax(22050.0, audioProcessor.getSampleRate());
-    const int plotWidth = juce::jmax(1, static_cast<int>(graph.getWidth() - 16.0f));
+    const int plotWidth = 1300;
     for (int x = 0; x < plotWidth; ++x)
     {
         const float proportion = static_cast<float>(x) / juce::jmax(1, plotWidth - 1);
@@ -370,14 +380,18 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
         float responseDb = 0.0f;
         for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
         {
-            const auto* f = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqFrequencyId(band)));
-            const auto* gain = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqGainId(band)));
-            const auto* q = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqQId(band)));
-            const auto* type = audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqTypeId(band)));
-            if (f && gain && q && type)
+            const auto* f = audioProcessor.parameters.getRawParameterValue(
+                MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqFrequencyId(band)));
+            const auto* gain = audioProcessor.parameters.getRawParameterValue(
+                MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqGainId(band)));
+            const auto* q = audioProcessor.parameters.getRawParameterValue(
+                MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqQId(band)));
+            const auto* type = audioProcessor.parameters.getRawParameterValue(
+                MM1AudioProcessor::chainEQId(selectedMode, MM1AudioProcessor::eqTypeId(band)));
+            if (f != nullptr && gain != nullptr && q != nullptr && type != nullptr)
             {
                 const int typeIndex = juce::jlimit(0, 5, static_cast<int>(std::round(type->load())));
-                MM1AudioEngine::EQBand bandSettings {
+                const MM1AudioEngine::EQBand bandSettings {
                     f->load(), gain->load(), q->load(),
                     static_cast<MM1AudioEngine::EQFilterType>(typeIndex)
                 };
@@ -385,18 +399,23 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
             }
         }
         responseDb = active ? responseDb * wet : 0.0f;
-        const float y = graph.getCentreY() - (juce::jlimit(-18.0f, 18.0f, responseDb) / 36.0f) * graph.getHeight();
+        const float y = graph.getCentreY()
+            - (juce::jlimit(-18.0f, 18.0f, responseDb) / 36.0f) * graph.getHeight();
         const float px = graph.getX() + 8.0f + static_cast<float>(x);
-        if (x == 0) response.startNewSubPath(px, y); else response.lineTo(px, y);
+        if (x == 0)
+            response.startNewSubPath(px, y);
+        else
+            response.lineTo(px, y);
     }
     g.setColour(active ? juce::Colour(0xff5fe0a2) : juce::Colour(0xff697477));
     g.strokePath(response, juce::PathStrokeType(2.2f));
 
     g.setColour(juce::Colour(0xff8e9699));
     g.setFont(11.0f);
-    g.drawText("20 Hz", static_cast<int>(graph.getX() + 8), static_cast<int>(graph.getBottom() - 20), 60, 14, juce::Justification::left);
-    g.drawText("20 kHz", static_cast<int>(graph.getRight() - 68), static_cast<int>(graph.getBottom() - 20), 60, 14, juce::Justification::right);
-    g.drawText("BUILD 07  |  EQ + COMPRESSOR + LIMITER + DYNAMICS", 36, getHeight() - 22, getWidth() - 72, 14, juce::Justification::centredLeft);
+    g.drawText("20 Hz", 50, 310, 60, 14, juce::Justification::left);
+    g.drawText("20 kHz", 1290, 310, 60, 14, juce::Justification::right);
+    g.drawText("MM1  |  EQ + COMPRESSOR + LIMITER + DYNAMICS",
+               36, 1378, 1328, 14, juce::Justification::centredLeft);
 }
 
 void MM1AudioProcessorEditor::resized()
