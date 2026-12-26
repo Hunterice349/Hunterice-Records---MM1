@@ -30,7 +30,9 @@ private:
     void mouseDrag(const juce::MouseEvent& event) override;
     void mouseUp(const juce::MouseEvent& event) override;
     void updateEQPointFromMouse(juce::Point<int> position);
-    MM1AudioProcessor& audioProcessor;\n    MM1KnobLookAndFeel knobLookAndFeel;\n    juce::Image chassisImage, knobImage;
+    MM1AudioProcessor& audioProcessor;
+    MM1KnobLookAndFeel knobLookAndFeel;
+    juce::Image chassisImage, knobImage;
     int boundEQMode = -1;
     int selectedEqBand = -1;
     int eqGestureMode = 0;
