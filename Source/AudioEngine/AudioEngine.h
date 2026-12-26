@@ -16,6 +16,7 @@ public:
         float gainDb = 0.0f;
         float q = 1.0f;
         EQFilterType type = EQFilterType::bell;
+        bool enabled = true;
     };
     using EQSettings = std::array<EQBand, eqBandCount>;
     enum class ModuleOrder { eqThenCompressor = 0, compressorThenEq = 1 };
@@ -68,6 +69,7 @@ private:
         std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, eqBandCount> frequency;
         std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, eqBandCount> gainDb;
         std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, eqBandCount> q;
+        std::array<juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>, eqBandCount> bandEnabled;
         std::array<std::array<Biquad, 2>, eqBandCount> filters {};
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compThreshold, compRatio;
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compAttack, compRelease;
