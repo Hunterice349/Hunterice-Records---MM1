@@ -44,6 +44,7 @@ public:
     static juce::String eqGainId(int band) { return "eq.band." + juce::String(band + 1) + ".gain"; }
     static juce::String eqQId(int band) { return "eq.band." + juce::String(band + 1) + ".q"; }
     static juce::String eqTypeId(int band) { return "eq.band." + juce::String(band + 1) + ".type"; }
+    static juce::String eqBandEnabledId(int band) { return "eq.band." + juce::String(band + 1) + ".enabled"; }
     static juce::String chainEQId(int mode, const juce::String& base) { return (mode == 0 ? "mix." : "master.") + base; }
     static juce::String chainModuleId(int mode, const juce::String& base) { return (mode == 0 ? "mix." : "master.") + base; }
     static constexpr const char* compressorEnabledId = "comp.enabled";
