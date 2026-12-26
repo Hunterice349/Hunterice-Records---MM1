@@ -190,7 +190,7 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     uiSettings = std::make_unique<juce::PropertiesFile>(settingsOptions);
     setResizable(true, true);
     setResizeLimits(720, 720, 1400, 1400);
-    const int storedWidth = juce::jlimit(720, 1400, uiSettings->getIntValue("MM1EditorWidth", 760));
+    const int storedWidth = juce::jlimit(720, 900, uiSettings->getIntValue("MM1EditorWidth", 760));
     restoringStoredSize = true;
     setSize(storedWidth, storedWidth);
     restoringStoredSize = false;
