@@ -208,6 +208,7 @@ void MM1AudioEngine::Chain::processCompressor(juce::AudioBuffer<float>& buffer,
                                                const CompressorSettings& settings,
                                                double sampleRate) noexcept
 {
+    float blockMaximumReductionDb = 0.0f;
     const int samples = buffer.getNumSamples();
     const int numChannels = juce::jmin(buffer.getNumChannels(), channels);
     if (samples <= 0 || numChannels <= 0) return;
@@ -260,6 +261,7 @@ void MM1AudioEngine::Chain::processCompressor(juce::AudioBuffer<float>& buffer,
                 compressedDb = threshold + overDb / ratio;
 
             const float reductionGain = juce::Decibels::decibelsToGain(compressedDb - compressorEnvelopeDb);
+            blockMaximumReductionDb = juce::jmax(blockMaximumReductionDb, juce::jmax(0.0f, compressorEnvelopeDb - compressedDb));
             blockMaximumReductionDb = juce::jmax(blockMaximumReductionDb,
                 juce::jmax(0.0f, compressorEnvelopeDb - compressedDb));
             const float wetGain = reductionGain * makeupGain;
@@ -272,9 +274,11 @@ void MM1AudioEngine::Chain::processCompressor(juce::AudioBuffer<float>& buffer,
         }
     }
     gainReductionMeterDb.store(settings.enabled ? blockMaximumReductionDb : 0.0f, std::memory_order_relaxed);
+    gainReductionMeterDb.store(settings.enabled ? blockMaximumReductionDb : 0.0f, std::memory_order_relaxed);
 }
 
 void MM1AudioEngine::Chain::process(juce::AudioBuffer<float>& buffer, float outputDb, bool enabled,
+
                                     float mix, const EQSettings& settings,
                                     const CompressorSettings& compressor, ModuleOrder order,
                                     double sampleRate) noexcept
@@ -379,7 +383,13 @@ float MM1AudioEngine::getCompressorGainReductionDb(Mode mode) const noexcept
     return chain.gainReductionMeterDb.load(std::memory_order_relaxed);
 }
 
-void MM1AudioEngine::applyOutputGain(juce::AudioBuffer<float>& buffer, Mode mode,
+void MM1AudioEngine::applyOutputGain(juce::AudioBuffer<float>& buffer, Mode mode,float MM1AudioEngine::getCompressorGainReductionDb(Mode mode) const noexcept
+{
+    const auto& chain = mode == Mode::mastering ? masteringChain : mixingChain;
+    return chain.gainReductionMeterDb.load(std::memory_order_relaxed);
+}
+
+
                                      float mixingOutputDb, float masteringOutputDb) noexcept
 {
     if (!isPrepared || buffer.getNumChannels() > preparedChannels) return;
