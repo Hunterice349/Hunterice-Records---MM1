@@ -474,7 +474,7 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
     g.setColour(juce::Colour(0xff39d98a)); g.drawRoundedRectangle(vu,7,2.0f);
     g.setColour(juce::Colour(0xff64f5a8)); g.setFont(juce::Font(13.0f,juce::Font::bold));
     g.drawText("HUNTERICE  /  GR METER",vu.getX()+8,vu.getY()+8,vu.getWidth()-16,20,juce::Justification::centred);
-    const juce::Point<float> pivot(vu.getCentreX(),vu.getBottom()-32.0f); const float radius=142.0f;
+    const juce::Point<float> pivot(vu.getCentreX(),vu.getBottom()-32.0f); const float radius=112.0f;
     for(int t=0;t<=10;++t) {
         const float angle=juce::MathConstants<float>::pi*(1.18f+0.064f*float(t));
         const auto in=pivot+juce::Point<float>(std::cos(angle),std::sin(angle))*(radius-15.0f);
