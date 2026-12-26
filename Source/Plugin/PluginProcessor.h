@@ -77,6 +77,7 @@ private:
     MM1AudioEngine audioEngine;
     int maximumBlockSize = 512;
     float limiterEnvelopeGain = 1.0f;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> limiterMixSmoother;
     juce::AudioBuffer<float> limiterDelayBuffer;
     std::vector<float> limiterPeakDequeValues;
     std::vector<std::uint64_t> limiterPeakDequeIndices;
