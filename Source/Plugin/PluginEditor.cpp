@@ -135,9 +135,36 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
             audioProcessor.parameters, limiterIds[index], limiterSliders[index]);
     }
 
+    dynamicsEnabledButton.setColour(juce::ToggleButton::textColourId, juce::Colour(0xffe6dfd0));
+    addAndMakeVisible(dynamicsEnabledButton);
+    dynamicsEnabledAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+        audioProcessor.parameters, MM1AudioProcessor::dynamicsEnabledId, dynamicsEnabledButton);
+    const std::array<juce::String, 3> dynamicsNames { "RATE", "VOLUME DEPTH", "PAN DEPTH" };
+    const std::array<juce::String, 3> dynamicsIds {
+        MM1AudioProcessor::dynamicsRateId, MM1AudioProcessor::dynamicsDepthId, MM1AudioProcessor::dynamicsPanId
+    };
+    const std::array<juce::String, 3> dynamicsSuffixes { " Hz", "%", "%" };
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto index = static_cast<size_t>(i);
+        dynamicsLabels[index].setText(dynamicsNames[index], juce::dontSendNotification);
+        dynamicsLabels[index].setJustificationType(juce::Justification::centred);
+        dynamicsLabels[index].setColour(juce::Label::textColourId, juce::Colour(0xffb99a65));
+        addAndMakeVisible(dynamicsLabels[index]);
+        configureRotary(dynamicsSliders[index], dynamicsSuffixes[index]);
+        dynamicsAttachments[index] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+            audioProcessor.parameters, dynamicsIds[index], dynamicsSliders[index]);
+    }
+    dynamicsShapeSelector.addItem("SINE", 1);
+    dynamicsShapeSelector.addItem("TRIANGLE", 2);
+    dynamicsShapeSelector.addItem("SQUARE", 3);
+    addAndMakeVisible(dynamicsShapeSelector);
+    dynamicsShapeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        audioProcessor.parameters, MM1AudioProcessor::dynamicsShapeId, dynamicsShapeSelector);
+
     setResizable(true, true);
-    setResizeLimits(1050, 1100, 1800, 1500);
-    setSize(1400, 1150);
+    setResizeLimits(1050, 1320, 1800, 1700);
+    setSize(1400, 1400);
     startTimerHz(30);
 }
 
@@ -224,7 +251,7 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
     g.setFont(11.0f);
     g.drawText("20 Hz", static_cast<int>(graph.getX() + 8), static_cast<int>(graph.getBottom() - 20), 60, 14, juce::Justification::left);
     g.drawText("20 kHz", static_cast<int>(graph.getRight() - 68), static_cast<int>(graph.getBottom() - 20), 60, 14, juce::Justification::right);
-    g.drawText("BUILD 06  |  SIX-BAND EQ + COMPRESSOR + STEREO LIMITER", 36, getHeight() - 22, getWidth() - 72, 14, juce::Justification::centredLeft);
+    g.drawText("BUILD 07  |  EQ + COMPRESSOR + LIMITER + DYNAMICS", 36, getHeight() - 22, getWidth() - 72, 14, juce::Justification::centredLeft);
 }
 
 void MM1AudioProcessorEditor::resized()
@@ -271,8 +298,19 @@ void MM1AudioProcessorEditor::resized()
         limiterSliders[index].setBounds(x, 844, limiterWidth, 112);
     }
 
-    mixingLabel.setBounds(36, 970, 190, 22);
-    mixingOutputGain.setBounds(36, 992, 190, 100);
-    masteringLabel.setBounds(250, 970, 190, 22);
-    masteringOutputGain.setBounds(250, 992, 190, 100);
+    dynamicsEnabledButton.setBounds(36, 970, 150, 28);
+    dynamicsShapeSelector.setBounds(200, 970, 150, 28);
+    const int dynamicsWidth = 170;
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto index = static_cast<size_t>(i);
+        const int x = 365 + i * (dynamicsWidth + 12);
+        dynamicsLabels[index].setBounds(x, 1004, dynamicsWidth, 22);
+        dynamicsSliders[index].setBounds(x, 1028, dynamicsWidth, 112);
+    }
+
+    mixingLabel.setBounds(36, 1160, 190, 22);
+    mixingOutputGain.setBounds(36, 1182, 190, 100);
+    masteringLabel.setBounds(250, 1160, 190, 22);
+    masteringOutputGain.setBounds(250, 1182, 190, 100);
 }

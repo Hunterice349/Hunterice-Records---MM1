@@ -49,6 +49,12 @@ public:
     static constexpr const char* limiterCeilingId = "limiter.ceiling";
     static constexpr const char* limiterReleaseId = "limiter.release";
     static constexpr const char* limiterMixId = "limiter.mix";
+    static constexpr const char* dynamicsEnabledId = "dynamics.enabled";
+    static constexpr const char* dynamicsRateId = "dynamics.rate";
+    static constexpr const char* dynamicsDepthId = "dynamics.depth";
+    static constexpr const char* dynamicsPanId = "dynamics.pan";
+    static constexpr const char* dynamicsShapeId = "dynamics.shape";
+    double dynamicsPhase = 0.0;
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();

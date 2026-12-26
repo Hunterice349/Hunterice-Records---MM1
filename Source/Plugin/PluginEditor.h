@@ -29,6 +29,10 @@ private:
     juce::ToggleButton limiterEnabledButton { "LIMITER ON" };
     std::array<juce::Slider, 3> limiterSliders;
     std::array<juce::Label, 3> limiterLabels;
+    juce::ToggleButton dynamicsEnabledButton { "DYNAMICS ON" };
+    std::array<juce::Slider, 3> dynamicsSliders;
+    std::array<juce::Label, 3> dynamicsLabels;
+    juce::ComboBox dynamicsShapeSelector;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> mixingGainAttachment, masteringGainAttachment, eqMixAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> eqEnabledAttachment;
@@ -38,6 +42,9 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> moduleOrderAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> limiterEnabledAttachment;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 3> limiterAttachments;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> dynamicsEnabledAttachment;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 3> dynamicsAttachments;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> dynamicsShapeAttachment;
     std::array<std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 3>, MM1AudioEngine::eqBandCount> eqAttachments;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MM1AudioProcessorEditor)
 };

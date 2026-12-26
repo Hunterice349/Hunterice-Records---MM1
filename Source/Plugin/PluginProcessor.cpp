@@ -95,6 +95,24 @@ juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createPar
         juce::ParameterID { limiterMixId, 1 }, "Limiter Mix",
         juce::NormalisableRange<float> { 0.0f, 100.0f, 0.1f }, 100.0f,
         juce::AudioParameterFloatAttributes().withLabel("%")));
+    layout.add(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID { dynamicsEnabledId, 1 }, "Dynamics Enabled", false));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { dynamicsRateId, 1 }, "Dynamics LFO Rate",
+        juce::NormalisableRange<float> { 0.05f, 20.0f, 0.001f, 0.35f }, 2.0f,
+        juce::AudioParameterFloatAttributes().withLabel("Hz")));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { dynamicsDepthId, 1 }, "Dynamics Volume Depth",
+        juce::NormalisableRange<float> { 0.0f, 100.0f, 0.1f }, 0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("%")));
+    layout.add(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { dynamicsPanId, 1 }, "Dynamics Pan Depth",
+        juce::NormalisableRange<float> { 0.0f, 100.0f, 0.1f }, 0.0f,
+        juce::AudioParameterFloatAttributes().withLabel("%")));
+    juce::StringArray shapes { "Sine", "Triangle", "Square" };
+    layout.add(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { dynamicsShapeId, 1 }, "Dynamics LFO Shape", shapes, 0));
+
     juce::StringArray orders { "EQ > COMP", "COMP > EQ" };
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { moduleOrderId, 1 }, "Module Order", orders, 0));
@@ -107,6 +125,7 @@ void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     maximumBlockSize = juce::jmax(1, samplesPerBlock);
     limiterEnvelopeGain = 1.0f;
+    dynamicsPhase = 0.0;
     audioEngine.prepare(sampleRate, maximumBlockSize, getTotalNumOutputChannels());
 }
 void MM1AudioProcessor::releaseResources() { audioEngine.release(); }
@@ -209,6 +228,48 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     }
     else
         limiterEnvelopeGain = 1.0f;
+
+    const auto* dynEnabled = parameters.getRawParameterValue(dynamicsEnabledId);
+    const auto* dynRate = parameters.getRawParameterValue(dynamicsRateId);
+    const auto* dynDepth = parameters.getRawParameterValue(dynamicsDepthId);
+    const auto* dynPan = parameters.getRawParameterValue(dynamicsPanId);
+    const auto* dynShape = parameters.getRawParameterValue(dynamicsShapeId);
+    if (dynEnabled != nullptr && dynRate != nullptr && dynDepth != nullptr && dynPan != nullptr
+        && dynShape != nullptr && dynEnabled->load() >= 0.5f)
+    {
+        const double sampleRate = juce::jmax(1.0, getSampleRate());
+        const double phaseStep = juce::MathConstants<double>::twoPi
+            * juce::jlimit(0.05f, 20.0f, dynRate->load()) / sampleRate;
+        const float depth = juce::jlimit(0.0f, 1.0f, dynDepth->load() * 0.01f);
+        const float panDepth = juce::jlimit(0.0f, 1.0f, dynPan->load() * 0.01f);
+        const int shape = juce::jlimit(0, 2, static_cast<int>(std::round(dynShape->load())));
+        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+        {
+            const float sine = static_cast<float>(std::sin(dynamicsPhase));
+            float lfo = sine;
+            if (shape == 1)
+                lfo = 2.0f / juce::MathConstants<float>::pi
+                    * std::asin(juce::jlimit(-1.0f, 1.0f, sine));
+            else if (shape == 2)
+                lfo = sine >= 0.0f ? 1.0f : -1.0f;
+            dynamicsPhase += phaseStep;
+            if (dynamicsPhase >= juce::MathConstants<double>::twoPi)
+                dynamicsPhase -= juce::MathConstants<double>::twoPi;
+
+            const float volumeGain = 1.0f - depth * 0.5f * (1.0f - lfo);
+            if (channelCount >= 2 && panDepth > 0.0f)
+            {
+                const float pan = lfo * panDepth;
+                const float leftGain = std::sqrt(0.5f * (1.0f - pan));
+                const float rightGain = std::sqrt(0.5f * (1.0f + pan));
+                buffer.setSample(0, sample, buffer.getSample(0, sample) * volumeGain * leftGain * 1.41421356f);
+                buffer.setSample(1, sample, buffer.getSample(1, sample) * volumeGain * rightGain * 1.41421356f);
+            }
+            else
+                for (int channel = 0; channel < channelCount; ++channel)
+                    buffer.setSample(channel, sample, buffer.getSample(channel, sample) * volumeGain);
+        }
+    }
 }
 
 juce::AudioProcessorEditor* MM1AudioProcessor::createEditor() { return new MM1AudioProcessorEditor(*this); }
