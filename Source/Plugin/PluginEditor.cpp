@@ -34,6 +34,10 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
         bandLabels[index].setJustificationType(juce::Justification::centred);
         bandLabels[index].setColour(juce::Label::textColourId, juce::Colour(0xff48d597));
         addAndMakeVisible(bandLabels[index]);
+        eqBandEnabledButtons[index].setButtonText("ON");
+        eqBandEnabledButtons[index].setColour(juce::ToggleButton::textColourId, juce::Colour(0xffe6dfd0));
+        eqBandEnabledButtons[index].setTooltip("Enable or bypass this EQ band");
+        addAndMakeVisible(eqBandEnabledButtons[index]);
 
         filterSelectors[index].addItemList(filterNames, 1);
         filterSelectors[index].setTooltip("EQ filter type");
@@ -235,6 +239,7 @@ void MM1AudioProcessorEditor::bindEQAttachments()
     eqEnabledAttachment.reset();
     eqMixAttachment.reset();
     for (auto& a : filterAttachments) a.reset();
+    for (auto& a : eqBandEnabledAttachments) a.reset();
     for (auto& row : eqAttachments) for (auto& a : row) a.reset();
     eqEnabledAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         audioProcessor.parameters, id(MM1AudioProcessor::eqEnabledParameterId), eqEnabledButton);
@@ -297,6 +302,8 @@ void MM1AudioProcessorEditor::bindEQAttachments()
     for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
     {
         const auto index = static_cast<size_t>(band);
+        eqBandEnabledAttachments[index] = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+            audioProcessor.parameters, id(MM1AudioProcessor::eqBandEnabledId(band)), eqBandEnabledButtons[index]);
         filterAttachments[index] = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
             audioProcessor.parameters, id(MM1AudioProcessor::eqTypeId(band)), filterSelectors[index]);
         const std::array<juce::String, 3> ids {
@@ -360,8 +367,8 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
     const bool active=enabled!=nullptr&&enabled->load()>=0.5f; const float wet=mix!=nullptr?mix->load()*0.01f:1.0f;
     juce::Path curve; constexpr int points=1490; const double sr=juce::jmax(22050.0,audioProcessor.getSampleRate());
     for(int x=0;x<points;++x) { const float f=20.0f*std::pow(1000.0f,float(x)/float(points-1)); float db=0.0f;
-        for(int band=0;band<MM1AudioEngine::eqBandCount;++band) { const auto* fq=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqFrequencyId(band))); const auto* gn=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqGainId(band))); const auto* q=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqQId(band))); const auto* ty=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqTypeId(band)));
-            if(fq&&gn&&q&&ty) { MM1AudioEngine::EQBand b{fq->load(),gn->load(),q->load(),static_cast<MM1AudioEngine::EQFilterType>(juce::jlimit(0,5,(int)std::round(ty->load())))}; db+=MM1AudioEngine::getBandMagnitudeDb(sr,f,b); } }
+        for(int band=0;band<MM1AudioEngine::eqBandCount;++band) { const auto* fq=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqFrequencyId(band))); const auto* gn=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqGainId(band))); const auto* q=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqQId(band))); const auto* ty=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqTypeId(band))); const auto* en=audioProcessor.parameters.getRawParameterValue(MM1AudioProcessor::chainEQId(m,MM1AudioProcessor::eqBandEnabledId(band)));
+            if(fq&&gn&&q&&ty&&en&&en->load()>=0.5f) { MM1AudioEngine::EQBand b{fq->load(),gn->load(),q->load(),static_cast<MM1AudioEngine::EQFilterType>(juce::jlimit(0,5,(int)std::round(ty->load())))}; db+=MM1AudioEngine::getBandMagnitudeDb(sr,f,b); } }
         db=active?db*wet:0.0f; const float y=graph.getCentreY()-(juce::jlimit(-18.0f,18.0f,db)/36.0f)*graph.getHeight(); const float px=graph.getX()+9.0f+float(x); if(x==0)curve.startNewSubPath(px,y);else curve.lineTo(px,y); }
     g.setColour(active?juce::Colour(0xff5fe0a2):juce::Colour(0xff697477)); g.strokePath(curve,juce::PathStrokeType(2.4f));
     g.setColour(juce::Colour(0xffa9b5ad)); g.setFont(10.0f); g.drawText("20 Hz",48,274,55,14,juce::Justification::left); g.drawText("20 kHz",1490,274,60,14,juce::Justification::right);
@@ -390,7 +397,7 @@ void MM1AudioProcessorEditor::resized()
     titleLabel.setBounds(b(38,20,550,36)); titleLabel.setFont(juce::Font(juce::FontOptions(22.0f*sx).withStyle("Bold")));
     modeSelector.setBounds(b(1030,27,150,30)); moduleOrderSelector.setBounds(b(1195,27,355,30));
     eqEnabledButton.setBounds(b(42,105,112,28)); eqMixLabel.setBounds(b(166,105,70,28)); eqMixSlider.setBounds(b(236,99,110,42));
-    for(int band=0;band<MM1AudioEngine::eqBandCount;++band){const auto i=(size_t)band;const int x=42+band*252;bandLabels[i].setBounds(b(x+2,292,242,20));filterSelectors[i].setBounds(b(x+7,315,232,25));for(int k=0;k<3;++k)eqSliders[i][(size_t)k].setBounds(b(x+4+k*80,340,76,92));}
+    for(int band=0;band<MM1AudioEngine::eqBandCount;++band){const auto i=(size_t)band;const int x=42+band*252;eqBandEnabledButtons[i].setBounds(b(x+3,289,58,24));bandLabels[i].setBounds(b(x+66,291,174,20));filterSelectors[i].setBounds(b(x+7,315,232,25));for(int k=0;k<3;++k)eqSliders[i][(size_t)k].setBounds(b(x+4+k*80,340,76,92));}
     compressorEnabledButton.setBounds(b(250,500,120,27)); const int cx[]={248,299,350,401,452,503,554,605};
     for(int i=0;i<8;++i){const auto k=(size_t)i;compressorLabels[k].setBounds(b(cx[i],540,48,20));compressorSliders[k].setBounds(b(cx[i],562,48,230));}
     limiterEnabledButton.setBounds(b(716,500,140,27));for(int i=0;i<3;++i){const int x=716+i*82;limiterLabels[(size_t)i].setBounds(b(x,555,78,20));limiterSliders[(size_t)i].setBounds(b(x,578,78,220));}
