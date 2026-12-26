@@ -29,6 +29,7 @@ public:
         float kneeDb = 6.0f;
         float makeupDb = 0.0f;
         float mix = 100.0f;
+        float detectorHighPassHz = 20.0f;
         bool enabled = false;
     };
 
@@ -73,6 +74,8 @@ private:
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compKnee, compMakeup, compMix;
         juce::AudioBuffer<float> dryBuffer, compressorDryBuffer;
         float compressorEnvelopeDb = -120.0f;
+        std::array<float, 2> detectorPreviousInput {};
+        std::array<float, 2> detectorPreviousOutput {};
         std::atomic<float> gainReductionMeterDb { 0.0f };
         int maximumBlockSize = 0;
         int channels = 0;
