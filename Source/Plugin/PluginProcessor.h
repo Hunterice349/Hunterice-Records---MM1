@@ -67,8 +67,9 @@ public:
     static constexpr const char* dynamicsShapeId = "dynamics.shape";
     static constexpr const char* dynamicsSyncId = "dynamics.sync";
     static constexpr const char* dynamicsDivisionId = "dynamics.division";
+    static constexpr const char* dynamicsPhaseOffsetId = "dynamics.phaseOffset";
     double dynamicsPhase = 0.0;
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> dynamicsDepthSmoother, dynamicsPanSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> dynamicsDepthSmoother, dynamicsPanSmoother, dynamicsPhaseOffsetSmoother;
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
