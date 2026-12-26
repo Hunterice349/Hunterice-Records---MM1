@@ -151,7 +151,10 @@ void MM1AudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
     limiterDelayBuffer.setSize(juce::jlimit(1, 2, getTotalNumOutputChannels()),
                                limiterLookaheadSamples, false, true, true);
     limiterDelayBuffer.clear();
+    limiterPeakHistory.setSize(1, limiterLookaheadSamples + 1, false, true, true);
+    limiterPeakHistory.clear();
     limiterDelayWritePosition = 0;
+    limiterPeakHistoryWritePosition = 0;
     setLatencySamples(limiterLookaheadSamples);
     audioEngine.prepare(safeSampleRate, maximumBlockSize, getTotalNumOutputChannels());
 }
@@ -159,8 +162,10 @@ void MM1AudioProcessor::releaseResources()
 {
     audioEngine.release();
     limiterDelayBuffer.setSize(0, 0);
+    limiterPeakHistory.setSize(0, 0);
     limiterLookaheadSamples = 0;
     limiterDelayWritePosition = 0;
+    limiterPeakHistoryWritePosition = 0;
     setLatencySamples(0);
 }
 
@@ -270,13 +275,23 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         const int delayLength = limiterDelayBuffer.getNumSamples();
         for (int sample = 0; sample < target.getNumSamples(); ++sample)
         {
-            float peak = 0.0f;
+            float inputPeak = 0.0f;
             for (int channel = 0; channel < target.getNumChannels(); ++channel)
-                peak = juce::jmax(peak, std::abs(target.getSample(channel, sample)));
+                inputPeak = juce::jmax(inputPeak, std::abs(target.getSample(channel, sample)));
+
+            // The delayed sample is protected by the maximum peak in its complete
+            // lookahead window (the previous L samples plus the current input).
+            limiterPeakHistory.setSample(0, limiterPeakHistoryWritePosition, inputPeak);
+            float windowPeak = 0.0f;
+            for (int i = 0; i < limiterPeakHistory.getNumSamples(); ++i)
+                windowPeak = juce::jmax(windowPeak, limiterPeakHistory.getSample(0, i));
+            limiterPeakHistoryWritePosition = (limiterPeakHistoryWritePosition + 1)
+                % limiterPeakHistory.getNumSamples();
 
             if (active)
             {
-                const float targetGain = peak > ceiling && peak > 0.0f ? ceiling / peak : 1.0f;
+                const float targetGain = windowPeak > ceiling && windowPeak > 0.0f
+                    ? ceiling / windowPeak : 1.0f;
                 if (targetGain < limiterEnvelopeGain)
                     limiterEnvelopeGain = targetGain;
                 else
