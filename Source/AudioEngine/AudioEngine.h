@@ -40,6 +40,12 @@ public:
                  float mixingOutputDb, float masteringOutputDb,
                  bool eqEnabled, float eqMix, const EQSettings& eqSettings,
                  const CompressorSettings& compressor, ModuleOrder order) noexcept;
+    void processEQ(juce::AudioBuffer<float>& buffer, Mode mode, bool enabled,
+                   float mix, const EQSettings& settings) noexcept;
+    void processCompressor(juce::AudioBuffer<float>& buffer, Mode mode,
+                           const CompressorSettings& compressor) noexcept;
+    void applyOutputGain(juce::AudioBuffer<float>& buffer, Mode mode,
+                         float mixingOutputDb, float masteringOutputDb) noexcept;
 
 private:
     struct Biquad

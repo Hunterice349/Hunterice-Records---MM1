@@ -352,3 +352,34 @@ void MM1AudioEngine::process(juce::AudioBuffer<float>& buffer, Mode mode,
     else
         mixingChain.process(buffer, mixingOutputDb, eqEnabled, eqMixValue, eqSettings, compressor, order, currentSampleRate);
 }
+
+void MM1AudioEngine::processEQ(juce::AudioBuffer<float>& buffer, Mode mode, bool enabled,
+                               float mix, const EQSettings& settings) noexcept
+{
+    if (!isPrepared || buffer.getNumChannels() > preparedChannels) return;
+    auto& chain = mode == Mode::mastering ? masteringChain : mixingChain;
+    chain.processEq(buffer, enabled, mix, settings, currentSampleRate);
+}
+
+void MM1AudioEngine::processCompressor(juce::AudioBuffer<float>& buffer, Mode mode,
+                                       const CompressorSettings& compressor) noexcept
+{
+    if (!isPrepared || buffer.getNumChannels() > preparedChannels) return;
+    auto& chain = mode == Mode::mastering ? masteringChain : mixingChain;
+    chain.processCompressor(buffer, compressor, currentSampleRate);
+}
+
+void MM1AudioEngine::applyOutputGain(juce::AudioBuffer<float>& buffer, Mode mode,
+                                     float mixingOutputDb, float masteringOutputDb) noexcept
+{
+    if (!isPrepared || buffer.getNumChannels() > preparedChannels) return;
+    auto& chain = mode == Mode::mastering ? masteringChain : mixingChain;
+    const float outputDb = mode == Mode::mastering ? masteringOutputDb : mixingOutputDb;
+    chain.outputGain.setTargetValue(juce::Decibels::decibelsToGain(outputDb));
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+    {
+        const float gain = chain.outputGain.getNextValue();
+        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+            buffer.setSample(channel, sample, buffer.getSample(channel, sample) * gain);
+    }
+}

@@ -113,7 +113,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout MM1AudioProcessor::createPar
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { dynamicsShapeId, 1 }, "Dynamics LFO Shape", shapes, 0));
 
-    juce::StringArray orders { "EQ > COMP", "COMP > EQ" };
+    juce::StringArray orders {
+        "EQ > COMP > LIMITER > DYNAMICS", "COMP > EQ > LIMITER > DYNAMICS",
+        "EQ > LIMITER > COMP > DYNAMICS", "LIMITER > EQ > COMP > DYNAMICS",
+        "COMP > LIMITER > EQ > DYNAMICS", "LIMITER > COMP > EQ > DYNAMICS",
+        "EQ > COMP > DYNAMICS > LIMITER", "COMP > EQ > DYNAMICS > LIMITER",
+        "EQ > DYNAMICS > COMP > LIMITER", "DYNAMICS > EQ > COMP > LIMITER",
+        "COMP > DYNAMICS > EQ > LIMITER", "DYNAMICS > COMP > EQ > LIMITER",
+        "EQ > LIMITER > DYNAMICS > COMP", "LIMITER > EQ > DYNAMICS > COMP",
+        "EQ > DYNAMICS > LIMITER > COMP", "DYNAMICS > EQ > LIMITER > COMP",
+        "LIMITER > DYNAMICS > EQ > COMP", "DYNAMICS > LIMITER > EQ > COMP",
+        "COMP > LIMITER > DYNAMICS > EQ", "LIMITER > COMP > DYNAMICS > EQ",
+        "COMP > DYNAMICS > LIMITER > EQ", "DYNAMICS > COMP > LIMITER > EQ",
+        "LIMITER > DYNAMICS > COMP > EQ", "DYNAMICS > LIMITER > COMP > EQ"
+    };
     layout.add(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { moduleOrderId, 1 }, "Module Order", orders, 0));
     return layout;
@@ -184,10 +197,6 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         compThreshold->load(), compRatio->load(), compAttack->load(), compRelease->load(),
         compKnee->load(), compMakeup->load(), compMix->load(), compEnabled->load() >= 0.5f
     };
-    const auto order = orderValue->load() >= 0.5f
-        ? MM1AudioEngine::ModuleOrder::compressorThenEq
-        : MM1AudioEngine::ModuleOrder::eqThenCompressor;
-
     MM1AudioEngine::EQSettings eqSettings {};
     for (int band = 0; band < MM1AudioEngine::eqBandCount; ++band)
     {
@@ -204,38 +213,35 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     }
     const auto mode = modeValue->load() >= 0.5f ? MM1AudioEngine::Mode::mastering : MM1AudioEngine::Mode::mixing;
     const int channelCount = buffer.getNumChannels();
-    for (int offset = 0; offset < buffer.getNumSamples(); offset += maximumBlockSize)
-    {
-        const int count = juce::jmin(maximumBlockSize, buffer.getNumSamples() - offset);
-        std::array<float*, 2> channelPointers {};
-        for (int channel = 0; channel < channelCount; ++channel)
-            channelPointers[static_cast<size_t>(channel)] = buffer.getWritePointer(channel) + offset;
-        juce::AudioBuffer<float> blockView(channelPointers.data(), channelCount, count);
-        audioEngine.process(blockView, mode, mixingGain->load(), masteringGain->load(),
-                            enabled->load() >= 0.5f, mix->load() * 0.01f, eqSettings, compressor, order);
-    }
 
-    const bool limiterIsEnabled = limiterEnabled->load() >= 0.5f;
-    const float ceiling = juce::Decibels::decibelsToGain(
-        juce::jlimit(-12.0f, 0.0f, limiterCeiling->load()));
-    const float releaseMs = juce::jlimit(10.0f, 1000.0f, limiterRelease->load());
-    const float releaseCoefficient = std::exp(-1.0f / (0.001f * releaseMs
-        * static_cast<float>(juce::jmax(1.0, getSampleRate()))));
-    const float wetMix = limiterIsEnabled
-        ? juce::jlimit(0.0f, 1.0f, limiterMix->load() * 0.01f) : 0.0f;
+    const auto* dynEnabled = parameters.getRawParameterValue(dynamicsEnabledId);
+    const auto* dynRate = parameters.getRawParameterValue(dynamicsRateId);
+    const auto* dynDepth = parameters.getRawParameterValue(dynamicsDepthId);
+    const auto* dynPan = parameters.getRawParameterValue(dynamicsPanId);
+    const auto* dynShape = parameters.getRawParameterValue(dynamicsShapeId);
 
-    // Fixed 1 ms delay keeps host PDC stable, while the detector sees the
-    // undelayed signal and controls the corresponding delayed audio.
-    if (limiterLookaheadSamples > 0 && limiterDelayBuffer.getNumChannels() >= channelCount)
+    auto applyLimiter = [&](juce::AudioBuffer<float>& target) noexcept
     {
+        const bool active = limiterEnabled->load() >= 0.5f;
+        const float ceiling = juce::Decibels::decibelsToGain(
+            juce::jlimit(-12.0f, 0.0f, limiterCeiling->load()));
+        const float releaseMs = juce::jlimit(10.0f, 1000.0f, limiterRelease->load());
+        const float releaseCoefficient = std::exp(-1.0f / (0.001f * releaseMs
+            * static_cast<float>(juce::jmax(1.0, getSampleRate()))));
+        const float wetMix = active
+            ? juce::jlimit(0.0f, 1.0f, limiterMix->load() * 0.01f) : 0.0f;
+
+        if (limiterLookaheadSamples <= 0 || limiterDelayBuffer.getNumChannels() < target.getNumChannels())
+            return;
+
         const int delayLength = limiterDelayBuffer.getNumSamples();
-        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+        for (int sample = 0; sample < target.getNumSamples(); ++sample)
         {
             float peak = 0.0f;
-            for (int channel = 0; channel < channelCount; ++channel)
-                peak = juce::jmax(peak, std::abs(buffer.getSample(channel, sample)));
+            for (int channel = 0; channel < target.getNumChannels(); ++channel)
+                peak = juce::jmax(peak, std::abs(target.getSample(channel, sample)));
 
-            if (limiterIsEnabled)
+            if (active)
             {
                 const float targetGain = peak > ceiling && peak > 0.0f ? ceiling / peak : 1.0f;
                 if (targetGain < limiterEnvelopeGain)
@@ -247,35 +253,30 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
             else
                 limiterEnvelopeGain = 1.0f;
 
-            for (int channel = 0; channel < channelCount; ++channel)
+            for (int channel = 0; channel < target.getNumChannels(); ++channel)
             {
-                const float input = buffer.getSample(channel, sample);
+                const float input = target.getSample(channel, sample);
                 const float delayed = limiterDelayBuffer.getSample(channel, limiterDelayWritePosition);
                 limiterDelayBuffer.setSample(channel, limiterDelayWritePosition, input);
                 const float limited = delayed * limiterEnvelopeGain;
-                buffer.setSample(channel, sample, delayed + (limited - delayed) * wetMix);
+                target.setSample(channel, sample, delayed + (limited - delayed) * wetMix);
             }
             limiterDelayWritePosition = (limiterDelayWritePosition + 1) % delayLength;
         }
-    }
-    else
-        limiterEnvelopeGain = 1.0f;
+    };
 
-    const auto* dynEnabled = parameters.getRawParameterValue(dynamicsEnabledId);
-    const auto* dynRate = parameters.getRawParameterValue(dynamicsRateId);
-    const auto* dynDepth = parameters.getRawParameterValue(dynamicsDepthId);
-    const auto* dynPan = parameters.getRawParameterValue(dynamicsPanId);
-    const auto* dynShape = parameters.getRawParameterValue(dynamicsShapeId);
-    if (dynEnabled != nullptr && dynRate != nullptr && dynDepth != nullptr && dynPan != nullptr
-        && dynShape != nullptr && dynEnabled->load() >= 0.5f)
+    auto applyDynamics = [&](juce::AudioBuffer<float>& target) noexcept
     {
+        if (dynEnabled == nullptr || dynRate == nullptr || dynDepth == nullptr
+            || dynPan == nullptr || dynShape == nullptr || dynEnabled->load() < 0.5f)
+            return;
         const double sampleRate = juce::jmax(1.0, getSampleRate());
         const double phaseStep = juce::MathConstants<double>::twoPi
             * juce::jlimit(0.05f, 20.0f, dynRate->load()) / sampleRate;
         const float depth = juce::jlimit(0.0f, 1.0f, dynDepth->load() * 0.01f);
         const float panDepth = juce::jlimit(0.0f, 1.0f, dynPan->load() * 0.01f);
         const int shape = juce::jlimit(0, 2, static_cast<int>(std::round(dynShape->load())));
-        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+        for (int sample = 0; sample < target.getNumSamples(); ++sample)
         {
             const float sine = static_cast<float>(std::sin(dynamicsPhase));
             float lfo = sine;
@@ -289,18 +290,61 @@ void MM1AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
                 dynamicsPhase -= juce::MathConstants<double>::twoPi;
 
             const float volumeGain = 1.0f - depth * 0.5f * (1.0f - lfo);
-            if (channelCount >= 2 && panDepth > 0.0f)
+            if (target.getNumChannels() >= 2 && panDepth > 0.0f)
             {
                 const float pan = lfo * panDepth;
                 const float leftGain = std::sqrt(0.5f * (1.0f - pan));
                 const float rightGain = std::sqrt(0.5f * (1.0f + pan));
-                buffer.setSample(0, sample, buffer.getSample(0, sample) * volumeGain * leftGain * 1.41421356f);
-                buffer.setSample(1, sample, buffer.getSample(1, sample) * volumeGain * rightGain * 1.41421356f);
+                target.setSample(0, sample, target.getSample(0, sample) * volumeGain * leftGain * 1.41421356f);
+                target.setSample(1, sample, target.getSample(1, sample) * volumeGain * rightGain * 1.41421356f);
             }
             else
-                for (int channel = 0; channel < channelCount; ++channel)
-                    buffer.setSample(channel, sample, buffer.getSample(channel, sample) * volumeGain);
+                for (int channel = 0; channel < target.getNumChannels(); ++channel)
+                    target.setSample(channel, sample, target.getSample(channel, sample) * volumeGain);
         }
+    };
+
+    static constexpr std::array<std::array<int, 4>, 24> permutations {{
+        {{0,1,2,3}}, {{1,0,2,3}}, {{0,2,1,3}}, {{2,0,1,3}},
+        {{1,2,0,3}}, {{2,1,0,3}}, {{0,1,3,2}}, {{1,0,3,2}},
+        {{0,3,1,2}}, {{3,0,1,2}}, {{1,3,0,2}}, {{3,1,0,2}},
+        {{0,2,3,1}}, {{2,0,3,1}}, {{0,3,2,1}}, {{3,0,2,1}},
+        {{2,3,0,1}}, {{3,2,0,1}}, {{1,2,3,0}}, {{2,1,3,0}},
+        {{1,3,2,0}}, {{3,1,2,0}}, {{2,3,1,0}}, {{3,2,1,0}}
+    }};
+    const int selectedOrder = juce::jlimit(0, 23, static_cast<int>(std::round(orderValue->load())));
+    const auto& order = permutations[static_cast<size_t>(selectedOrder)];
+
+    for (int offset = 0; offset < buffer.getNumSamples(); offset += maximumBlockSize)
+    {
+        const int count = juce::jmin(maximumBlockSize, buffer.getNumSamples() - offset);
+        std::array<float*, 2> channelPointers {};
+        for (int channel = 0; channel < channelCount; ++channel)
+            channelPointers[static_cast<size_t>(channel)] = buffer.getWritePointer(channel) + offset;
+        juce::AudioBuffer<float> blockView(channelPointers.data(), channelCount, count);
+
+        for (const int module : order)
+        {
+            switch (module)
+            {
+                case 0:
+                    audioEngine.processEQ(blockView, mode, enabled->load() >= 0.5f,
+                                           mix->load() * 0.01f, eqSettings);
+                    break;
+                case 1:
+                    audioEngine.processCompressor(blockView, mode, compressor);
+                    break;
+                case 2:
+                    applyLimiter(blockView);
+                    break;
+                case 3:
+                    applyDynamics(blockView);
+                    break;
+                default:
+                    break;
+            }
+        }
+        audioEngine.applyOutputGain(blockView, mode, mixingGain->load(), masteringGain->load());
     }
 }
 

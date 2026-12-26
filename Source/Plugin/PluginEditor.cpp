@@ -84,9 +84,23 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     compressorEnabledAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
         audioProcessor.parameters, MM1AudioProcessor::compressorEnabledId, compressorEnabledButton);
 
-    moduleOrderSelector.addItem("EQ > COMP", 1);
-    moduleOrderSelector.addItem("COMP > EQ", 2);
-    moduleOrderSelector.setTooltip("Processing order for the EQ and Compressor modules");
+    const juce::StringArray moduleOrders {
+        "EQ > COMP > LIM > DYN", "COMP > EQ > LIM > DYN",
+        "EQ > LIM > COMP > DYN", "LIM > EQ > COMP > DYN",
+        "COMP > LIM > EQ > DYN", "LIM > COMP > EQ > DYN",
+        "EQ > COMP > DYN > LIM", "COMP > EQ > DYN > LIM",
+        "EQ > DYN > COMP > LIM", "DYN > EQ > COMP > LIM",
+        "COMP > DYN > EQ > LIM", "DYN > COMP > EQ > LIM",
+        "EQ > LIM > DYN > COMP", "LIM > EQ > DYN > COMP",
+        "EQ > DYN > LIM > COMP", "DYN > EQ > LIM > COMP",
+        "LIM > DYN > EQ > COMP", "DYN > LIM > EQ > COMP",
+        "COMP > LIM > DYN > EQ", "LIM > COMP > DYN > EQ",
+        "COMP > DYN > LIM > EQ", "DYN > COMP > LIM > EQ",
+        "LIM > DYN > COMP > EQ", "DYN > LIM > COMP > EQ"
+    };
+    for (int i = 0; i < moduleOrders.size(); ++i)
+        moduleOrderSelector.addItem(moduleOrders[i], i + 1);
+    moduleOrderSelector.setTooltip("Choose the processing order of all four modules");
     addAndMakeVisible(moduleOrderSelector);
     moduleOrderAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
         audioProcessor.parameters, MM1AudioProcessor::moduleOrderId, moduleOrderSelector);
@@ -278,7 +292,7 @@ void MM1AudioProcessorEditor::resized()
     }
 
     compressorEnabledButton.setBounds(36, 565, 125, 28);
-    moduleOrderSelector.setBounds(175, 565, 170, 28);
+    moduleOrderSelector.setBounds(175, 565, 300, 28);
     const int compWidth = (width - 72) / 7;
     for (int i = 0; i < 7; ++i)
     {
