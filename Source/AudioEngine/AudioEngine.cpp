@@ -261,7 +261,6 @@ void MM1AudioEngine::Chain::processCompressor(juce::AudioBuffer<float>& buffer,
                 compressedDb = threshold + overDb / ratio;
 
             const float reductionGain = juce::Decibels::decibelsToGain(compressedDb - compressorEnvelopeDb);
-            blockMaximumReductionDb = juce::jmax(blockMaximumReductionDb, juce::jmax(0.0f, compressorEnvelopeDb - compressedDb));
             blockMaximumReductionDb = juce::jmax(blockMaximumReductionDb,
                 juce::jmax(0.0f, compressorEnvelopeDb - compressedDb));
             const float wetGain = reductionGain * makeupGain;
@@ -273,7 +272,6 @@ void MM1AudioEngine::Chain::processCompressor(juce::AudioBuffer<float>& buffer,
             }
         }
     }
-    gainReductionMeterDb.store(settings.enabled ? blockMaximumReductionDb : 0.0f, std::memory_order_relaxed);
     gainReductionMeterDb.store(settings.enabled ? blockMaximumReductionDb : 0.0f, std::memory_order_relaxed);
 }
 
