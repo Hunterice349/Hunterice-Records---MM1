@@ -73,7 +73,7 @@ private:
         std::array<std::array<Biquad, 2>, eqBandCount> filters {};
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compThreshold, compRatio;
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compAttack, compRelease;
-        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compKnee, compMakeup, compMix;
+        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> compKnee, compMakeup, compMix, compDetectorHpf;
         juce::AudioBuffer<float> dryBuffer, compressorDryBuffer;
         float compressorEnvelopeDb = -120.0f;
         std::array<float, 2> detectorPreviousInput {};
