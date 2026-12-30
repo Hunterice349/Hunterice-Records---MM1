@@ -34,8 +34,9 @@ juce_add_plugin(MM1
 
 juce_add_binary_data(MM1Assets
     SOURCES
-        "Assets/Корпус MM1/Корпус MM1.png"
-        "Assets/Ручка MM1/Ручка MM1.png"
+        "Assets/MM1 корпус .png"
+        "Assets/Ручка.png"
+        "Assets/Стрелка VU экрана MM1 (1).png"
     HEADER_NAME MM1Assets.h
     NAMESPACE MM1Assets
 )
