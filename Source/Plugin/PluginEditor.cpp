@@ -34,23 +34,30 @@ MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     // Load the two embedded PNGs by the generated resource table rather than
     // guessing JUCE's Unicode-to-identifier conversion for their filenames.
     // CMake lists the chassis first and the knob second in MM1Assets.
-    int chassisBytes = 0, knobBytes = 0;
+    int chassisBytes = 0, knobBytes = 0, needleBytes = 0;
     const char* chassisName = MM1Assets::namedResourceListSize > 0
         ? MM1Assets::namedResourceList[0] : nullptr;
     const char* knobName = MM1Assets::namedResourceListSize > 1
         ? MM1Assets::namedResourceList[1] : nullptr;
+    const char* needleName = MM1Assets::namedResourceListSize > 2
+        ? MM1Assets::namedResourceList[2] : nullptr;
     const auto* chassisData = chassisName != nullptr
         ? MM1Assets::getNamedResource(chassisName, chassisBytes) : nullptr;
     const auto* knobData = knobName != nullptr
         ? MM1Assets::getNamedResource(knobName, knobBytes) : nullptr;
+    const auto* needleData = needleName != nullptr
+        ? MM1Assets::getNamedResource(needleName, needleBytes) : nullptr;
     if (chassisData != nullptr && chassisBytes > 0)
         chassisImage = juce::ImageFileFormat::loadFrom(chassisData, static_cast<size_t>(chassisBytes));
     if (knobData != nullptr && knobBytes > 0)
         knobImage = juce::ImageFileFormat::loadFrom(knobData, static_cast<size_t>(knobBytes));
-    // Keep the supplied artwork intact: both PNGs are used as actual image layers.
+    if (needleData != nullptr && needleBytes > 0)
+        vuNeedleImage = juce::ImageFileFormat::loadFrom(needleData, static_cast<size_t>(needleBytes));
+    // Chassis, rotary control and VU needle are embedded resources, not external files.
     knobLookAndFeel.setKnobImage(knobImage);
     jassert(chassisImage.isValid());
     jassert(knobImage.isValid());
+    jassert(vuNeedleImage.isValid());
 
     titleLabel.setText("HUNTERICE RECORDS  /  MM1", juce::dontSendNotification);
     titleLabel.setJustificationType(juce::Justification::centredLeft);
@@ -543,10 +550,27 @@ void MM1AudioProcessorEditor::paint(juce::Graphics& g)
     }
     const float gr=juce::jlimit(0.0f,20.0f,audioProcessor.getCompressorGainReductionDb());
     const float a=juce::MathConstants<float>::pi*(1.18f+0.064f*(gr/2.0f));
-    const auto tip=pivot+juce::Point<float>(std::cos(a),std::sin(a))*(radius-20.0f);
-    g.setColour(juce::Colour(0xff174c34)); g.drawLine(pivot.x,pivot.y,tip.x,tip.y,5.0f);
-    g.setColour(juce::Colour(0xffb7ff42)); g.drawLine(pivot.x,pivot.y,tip.x,tip.y,2.2f);
-    g.setColour(juce::Colour(0xff65f5a5)); g.fillEllipse(pivot.x-6,pivot.y-6,12,12);
+    if (vuNeedleImage.isValid())
+    {
+        // The selected compact PNG points up-left and its hub is at the lower-right.
+        // Map that exact hub to the VU pivot, then rotate the image around it.
+        const float sourcePivotX = static_cast<float>(vuNeedleImage.getWidth()) * 0.965f;
+        const float sourcePivotY = static_cast<float>(vuNeedleImage.getHeight()) * 0.970f;
+        const float sourceDx = -sourcePivotX;
+        const float sourceDy = -sourcePivotY;
+        const float sourceAngle = std::atan2(sourceDy, sourceDx);
+        const float sourceLength = std::sqrt(sourceDx * sourceDx + sourceDy * sourceDy);
+        const float needleScale = (radius - 20.0f) / juce::jmax(1.0f, sourceLength);
+        const auto needleTransform = juce::AffineTransform::scale(needleScale)
+            .followedBy(juce::AffineTransform::translation(-sourcePivotX * needleScale,
+                                                            -sourcePivotY * needleScale))
+            .followedBy(juce::AffineTransform::rotation(a - sourceAngle))
+            .followedBy(juce::AffineTransform::translation(pivot.x, pivot.y));
+        g.drawImageTransformed(vuNeedleImage, needleTransform, false);
+    }
+    // Draw the centre cap over the PNG so the needle appears mechanically mounted.
+    g.setColour(juce::Colour(0xff174c34)); g.fillEllipse(pivot.x-7,pivot.y-7,14,14);
+    g.setColour(juce::Colour(0xffb7ff42)); g.drawEllipse(pivot.x-5,pivot.y-5,10,10,1.4f);
     g.setColour(juce::Colour(0xff8ef7b7)); g.setFont(juce::Font(11.0f,juce::Font::bold));
     g.drawText("GAIN REDUCTION  /  dB",vu.getX()+8,vu.getBottom()-23,vu.getWidth()-16,16,juce::Justification::centred);
     g.setColour(juce::Colour(0xff65d99a)); g.setFont(10.0f); g.drawText("LIVE COMPRESSOR ACTIVITY",824,405,222,16,juce::Justification::centred);
