@@ -31,28 +31,28 @@ void MM1KnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int w
 MM1AudioProcessorEditor::MM1AudioProcessorEditor(MM1AudioProcessor& processor)
     : AudioProcessorEditor(&processor), audioProcessor(processor)
 {
-    // Load the two embedded PNGs by the generated resource table rather than
-    // guessing JUCE's Unicode-to-identifier conversion for their filenames.
-    // CMake lists the chassis first and the knob second in MM1Assets.
-    int chassisBytes = 0, knobBytes = 0, needleBytes = 0;
-    const char* chassisName = MM1Assets::namedResourceListSize > 0
-        ? MM1Assets::namedResourceList[0] : nullptr;
-    const char* knobName = MM1Assets::namedResourceListSize > 1
-        ? MM1Assets::namedResourceList[1] : nullptr;
-    const char* needleName = MM1Assets::namedResourceListSize > 2
-        ? MM1Assets::namedResourceList[2] : nullptr;
-    const auto* chassisData = chassisName != nullptr
-        ? MM1Assets::getNamedResource(chassisName, chassisBytes) : nullptr;
-    const auto* knobData = knobName != nullptr
-        ? MM1Assets::getNamedResource(knobName, knobBytes) : nullptr;
-    const auto* needleData = needleName != nullptr
-        ? MM1Assets::getNamedResource(needleName, needleBytes) : nullptr;
-    if (chassisData != nullptr && chassisBytes > 0)
-        chassisImage = juce::ImageFileFormat::loadFrom(chassisData, static_cast<size_t>(chassisBytes));
-    if (knobData != nullptr && knobBytes > 0)
-        knobImage = juce::ImageFileFormat::loadFrom(knobData, static_cast<size_t>(knobBytes));
-    if (needleData != nullptr && needleBytes > 0)
-        vuNeedleImage = juce::ImageFileFormat::loadFrom(needleData, static_cast<size_t>(needleBytes));
+    // Resolve embedded images by their original filenames, never by list position.
+    // JUCE exposes originalFilenames alongside the generated resource identifiers,
+    // so adding/reordering assets cannot silently swap the chassis, knob, or needle.
+    const auto loadEmbeddedImage = [](const juce::String& expectedFileName)
+    {
+        for (int i = 0; i < MM1Assets::namedResourceListSize; ++i)
+        {
+            const auto originalName = juce::String::fromUTF8(MM1Assets::originalFilenames[i]);
+            if (juce::File(originalName).getFileName() == expectedFileName)
+            {
+                int dataBytes = 0;
+                const auto* data = MM1Assets::getNamedResource(MM1Assets::namedResourceList[i], dataBytes);
+                if (data != nullptr && dataBytes > 0)
+                    return juce::ImageFileFormat::loadFrom(data, static_cast<size_t>(dataBytes));
+            }
+        }
+        return juce::Image{};
+    };
+
+    chassisImage = loadEmbeddedImage(juce::String::fromUTF8("MM1 корпус .png"));
+    knobImage = loadEmbeddedImage(juce::String::fromUTF8("Ручка.png"));
+    vuNeedleImage = loadEmbeddedImage(juce::String::fromUTF8("Стрелка VU экрана MM1 (1).png"));
     // Chassis, rotary control and VU needle are embedded resources, not external files.
     knobLookAndFeel.setKnobImage(knobImage);
     jassert(chassisImage.isValid());
