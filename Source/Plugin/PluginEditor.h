@@ -32,7 +32,7 @@ private:
     void updateEQPointFromMouse(juce::Point<int> position);
     MM1AudioProcessor& audioProcessor;
     MM1KnobLookAndFeel knobLookAndFeel;
-    juce::Image chassisImage, knobImage;
+    juce::Image chassisImage, knobImage, vuNeedleImage;
     int boundEQMode = -1;
     int selectedEqBand = -1;
     int eqGestureMode = 0;
