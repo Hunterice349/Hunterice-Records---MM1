@@ -4,19 +4,18 @@
 #include <limits>
 
 void MM1KnobLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width, int height,
-                                                float sliderPos, float rotaryStartAngle,
-                                                float rotaryEndAngle, juce::Slider&)
+                                                float sliderPos, float, float, juce::Slider&)
 {
     if (!knobImage.isValid())
         return;
     const float diameter = static_cast<float>(juce::jmin(width, height)) * 0.94f;
     const float left = static_cast<float>(x) + (static_cast<float>(width) - diameter) * 0.5f;
     const float top = static_cast<float>(y) + (static_cast<float>(height) - diameter) * 0.5f;
-    // Keep the PNG index aligned with the actual JUCE rotary end stops.
-    // The control travels only from its left minimum to its right maximum.
-    constexpr float sourcePointerAngle = 2.04f;
-    const float targetAngle = rotaryStartAngle + juce::jlimit(0.0f, 1.0f, sliderPos)
-        * (rotaryEndAngle - rotaryStartAngle);
+    constexpr float minimumAngle = juce::MathConstants<float>::pi;
+    constexpr float maximumAngle = juce::MathConstants<float>::twoPi;
+    constexpr float sourcePointerAngle = 1.955f;
+    const float targetAngle = minimumAngle + juce::jlimit(0.0f, 1.0f, sliderPos)
+        * (maximumAngle - minimumAngle);
     // Scale the PNG first, place it in its own slider bounds, then rotate
     // around the image centre. The previous transform scaled a negative
     // half-image translation as well, shifting the knob out of its bounds.
